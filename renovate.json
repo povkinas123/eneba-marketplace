@@ -1,0 +1,41 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "automerge": false,
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["apps/web/Dockerfile"],
+      "matchStrings": [
+        "RUN npm install --global pnpm@(?<currentValue>[^\\s]+)"
+      ],
+      "depNameTemplate": "pnpm",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": [".prototools"],
+      "matchStrings": [
+        "golangci-lint = \"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "golangci/golangci-lint",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchPackageNames": ["node", "pnpm"],
+      "groupName": "Node and pnpm toolchain"
+    },
+    {
+      "matchPackageNames": [
+        "go",
+        "golang",
+        "golang/go",
+        "golangci/golangci-lint"
+      ],
+      "groupName": "Go toolchain"
+    }
+  ]
+}

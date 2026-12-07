@@ -1,0 +1,171 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  merge_group:
+    types: [checks_requested]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  moon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - &toolchain
+        uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+        with:
+          proto-version: "0.64.2"
+          auto-install: true
+      - &pnpm-store
+        name: Locate pnpm store
+        id: pnpm-store
+        run: |
+          store=$(proto run pnpm -- store path)
+          printf 'path=%s\n' "$store" >> "$GITHUB_OUTPUT"
+      - &pnpm-cache
+        name: Cache pnpm store
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('.prototools') }}-${{ hashFiles('pnpm-lock.yaml') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('.prototools') }}-
+      - &go-cache-paths
+        name: Locate Go caches
+        id: go-cache
+        run: |
+          gomodcache=$(proto run go -- env GOMODCACHE)
+          gocache=$(proto run go -- env GOCACHE)
+          printf 'module=%s\nbuild=%s\n' "$gomodcache" "$gocache" >> "$GITHUB_OUTPUT"
+      - &go-cache
+        name: Cache Go modules and compilation
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: |
+            ${{ steps.go-cache.outputs.module }}
+            ${{ steps.go-cache.outputs.build }}
+          key: ${{ runner.os }}-${{ runner.arch }}-go-${{ github.job }}-${{ hashFiles('.prototools') }}-${{ hashFiles('**/go.mod', '**/go.sum') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-go-${{ github.job }}-${{ hashFiles('.prototools') }}-
+      - &install
+        name: Install workspace dependencies
+        run: proto run pnpm -- install --frozen-lockfile
+      - name: Run affected checks
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          targets=(:lint :typecheck :test :test-integration :build :format-check)
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            proto run moon -- ci --base "$BASE_SHA" --head "$GITHUB_SHA" --include-relations "${targets[@]}"
+          else
+            printf '%s\n' 'No comparison commit is available. Running every selected target.'
+            proto run moon -- run --base HEAD --head HEAD "${targets[@]}"
+          fi
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_PROJECT_NAME: eneba-ci
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - *toolchain
+      - *pnpm-store
+      - *pnpm-cache
+      - *install
+      - name: Install Chromium and OS dependencies
+        run: proto run pnpm -- --filter @eneba/e2e exec playwright install --with-deps chromium
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build Compose images
+        uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0
+        with:
+          source: .
+          files: docker-compose.yml
+          load: true
+          set: |
+            api.tags=eneba-ci-api
+            api.cache-from=type=gha,scope=eneba-api
+            api.cache-to=type=gha,scope=eneba-api,mode=max
+            web.tags=eneba-ci-web
+            web.cache-from=type=gha,scope=eneba-web
+            web.cache-to=type=gha,scope=eneba-web,mode=max
+      - name: Wait for healthy Compose services
+        id: compose
+        run: docker compose up --no-build --wait --wait-timeout 120
+      - name: Run browser and accessibility tests
+        run: make smoke
+      - name: Print Compose logs
+        if: ${{ failure() && steps.compose.outcome && steps.compose.outcome != 'skipped' }}
+        run: docker compose logs --no-color
+      - name: Upload Playwright failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-results
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Stop Compose services
+        if: ${{ always() && steps.compose.outcome && steps.compose.outcome != 'skipped' }}
+        run: docker compose down
+
+  codegen-fresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - *checkout
+      - *toolchain
+      - *pnpm-store
+      - *pnpm-cache
+      - *go-cache-paths
+      - *go-cache
+      - *install
+      - run: make check-generated
+
+  docs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - *checkout
+      - *toolchain
+      - *pnpm-store
+      - *pnpm-cache
+      - *install
+      - run: make docs
+
+  result:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    if: always()
+    needs: [moon, e2e, codegen-fresh, docs]
+    steps:
+      - name: Require each CI job to succeed
+        env:
+          MOON_RESULT: ${{ needs.moon.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+          CODEGEN_RESULT: ${{ needs.codegen-fresh.result }}
+          DOCS_RESULT: ${{ needs.docs.result }}
+        run: |
+          printf 'moon=%s\ne2e=%s\ncodegen-fresh=%s\ndocs=%s\n' \
+            "$MOON_RESULT" "$E2E_RESULT" "$CODEGEN_RESULT" "$DOCS_RESULT"
+          [[ "$MOON_RESULT" == success && "$E2E_RESULT" == success &&
+            "$CODEGEN_RESULT" == success && "$DOCS_RESULT" == success ]]

@@ -8,20 +8,22 @@ Run Make and Moon commands from the repository root.
 
 | Make command | Moon command | When to run |
 | --- | --- | --- |
-| `make bootstrap` | — | Install pinned tools and frozen dependencies on a fresh checkout. |
+| `make bootstrap` | — | Install pinned tools and frozen dependencies and sync Git hooks on a fresh checkout. |
 | `make dev` | `moon run web:dev api:dev` | Run both apps directly on the host. |
 | `make up` | — | Rebuild and start Compose, then wait for healthy services. |
 | `make down` | — | Stop and remove the local Compose services. |
 | `make logs` | — | Follow Compose service logs while diagnosing local failures. |
-| `make lint` | `moon run web:lint api:lint` | Check Next.js and Go source, formatting, and feature boundaries. |
-| `make typecheck` | `moon run web:typecheck api-client:typecheck` | Generate Next.js route types and typecheck the web and API client packages. |
-| `make test` | `moon run api:test` | Run Go package, HTTP, and feature-boundary tests. |
+| `make lint` | `moon run :lint repo:format-check` | Check TypeScript and Go source, formatting, and feature boundaries. |
+| `make typecheck` | `moon run :typecheck` | Generate Next.js route types and typecheck the web, API client, and browser suite. |
+| `make test` | `moon run web:test api:test` | Run Vitest and Go unit, HTTP, and feature-boundary tests. |
+| `make test-integration` | `moon run api:test-integration` | Run Go testcontainers integration tests with Docker running. |
 | `make build` | `moon run web:build api:build` | Verify both production builds. |
 | `make generate` | `moon run api-client:generate` | Refresh the OpenAPI contract and TypeScript types after a Go API change. This runs `api:openapi` first. |
 | — | `moon run api:openapi` | Export just the OpenAPI JSON when inspecting the Go contract. |
-| `make check-generated` | — | Verify both generated files match their sources without replacing the working copies. |
-| `make check` | — | Run lint, typecheck, unit tests, builds, and the generated-file check before marking a PR ready. |
-| `make smoke` | `moon run web:smoke` | Run the Chromium smoke tests against the healthy Compose stack after `make up`. |
+| `make check-generated` | `moon run repo:codegen-fresh` | Verify both generated files match their sources without replacing the working copies. |
+| `make docs` | `moon run repo:docs-lint repo:docs-format repo:docs-check repo:docs-test` | Check Markdown style, formatting, local links, and ADRs, and run the checker’s unit tests. |
+| `make check` | — | Run lint, typecheck, unit tests, builds, the generated-file check, and docs checks before marking a PR ready. |
+| `make smoke` | `moon run web:smoke` | Run the Playwright Chromium and axe suite against the healthy Compose stack after `make up`. |
 
 Moon targets listed together can also run individually when working on one project. Use the root Make targets for the full check before review.
 
@@ -29,7 +31,7 @@ Moon targets listed together can also run individually when working on one proje
 
 1. Use one branch and one PR per feature. Start from the latest `main` and name the branch `feat/<NN>-<slug>`, for example `feat/02-catalog`.
 2. Open a draft PR early. Describe the outcome, scope, and how to verify it.
-3. Before marking the PR ready, pass `make check` and the change-specific checks below. Include their results and update the applicable docs, ADRs, and generated files in the same PR.
+3. Before marking the PR ready, pass `make check` and the change-specific checks below. Include their results and update the applicable docs, ADRs, and generated files in the same PR. GitHub requires the [CI `result` check](docs/ci.md#protect-main) for merge.
 4. A feature is done when acceptance criteria and applicable tests pass, schema artifacts are current, docs reflect the change, review is approved, and the PR is squash-merged. Delete the merged branch.
 
 ## Architecture
@@ -43,10 +45,10 @@ Moon targets listed together can also run individually when working on one proje
 | Change | Required verification | Document to update when behavior or workflow changes |
 | --- | --- | --- |
 | Web UI or feature behavior | Lint, typecheck, and relevant interaction tests. Run `make smoke` for the home health interaction or proxy path. | [Architecture](docs/architecture.md) for feature ownership, import boundaries, or request flow. |
-| Go behavior | Relevant Go package tests. Use `httptest` when HTTP behavior changes. | [Architecture](docs/architecture.md) for Go package responsibilities or transport changes. |
+| Go behavior | Relevant Go package tests. Use `httptest` when HTTP behavior changes and `make test-integration` when changing live service integration. | [Architecture](docs/architecture.md) for Go package responsibilities or transport changes. |
 | HTTP contract or client | Run `make generate` and `make check-generated`, then exercise both call paths with `make up` and `make smoke`. | [Architecture](docs/architecture.md) for request flow or contract ownership and [development](docs/development.md) for regeneration steps. |
 | Tooling, local setup, or Docker | Run a clean bootstrap or Compose build and smoke test, according to what changed. | [Development](docs/development.md) for versions, environment, commands, and setup. |
-| Contribution workflow or documentation | Check links, examples, and affected commands against the implementation. | [Contributing](CONTRIBUTING.md) and this guide for changes to branch, review, or check requirements. |
+| Contribution workflow or documentation | Run `make docs` and verify affected command examples against the implementation. | [Contributing](CONTRIBUTING.md) and this guide for changes to branch, review, or check requirements. |
 
 ## Architecture decisions
 

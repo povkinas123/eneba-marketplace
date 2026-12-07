@@ -86,8 +86,11 @@ func exportOpenAPI(output string) error {
 	if err != nil {
 		return fmt.Errorf("create temporary OpenAPI file: %w", err)
 	}
-	defer os.Remove(temp.Name())
-	defer temp.Close()
+	defer func() {
+		// The explicit close before renaming reports errors on the success path.
+		_ = temp.Close()
+		_ = os.Remove(temp.Name())
+	}()
 	if _, err := temp.Write(append(data, '\n')); err != nil {
 		return fmt.Errorf("write OpenAPI: %w", err)
 	}

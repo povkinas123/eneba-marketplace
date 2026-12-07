@@ -1,14 +1,17 @@
-$schema: 'https://moonrepo.dev/schemas/project.json'
+$schema: "https://moonrepo.dev/schemas/project.json"
 
 language: typescript
 dependsOn:
+  - id: eslint-config
+    scope: development
   - id: tsconfig
     scope: development
 
 tasks:
   generate:
-    command: 'pnpm exec openapi-typescript openapi.json --output src/schema.generated.ts'
+    command: "pnpm exec openapi-typescript openapi.json --output src/schema.generated.ts"
     deps:
-      - 'api:openapi'
+      - "api:openapi"
     options:
       cache: false
+      runInCI: false

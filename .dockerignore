@@ -1,12 +1,14 @@
 .git
 **/node_modules
 .moon/cache
+.moon/hooks
 **/.next
 **/next-env.d.ts
 **/*.tsbuildinfo
 apps/api/bin
 **/playwright-report
 **/test-results
+**/__pycache__
 **/.env
 **/.env.*
 .session-logs

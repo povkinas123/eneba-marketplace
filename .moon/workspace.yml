@@ -1,11 +1,18 @@
-$schema: 'https://moonrepo.dev/schemas/workspace.json'
+$schema: "https://moonrepo.dev/schemas/workspace.json"
 
 projects:
+  repo: .
   web: apps/web
   api: apps/api
   api-client: packages/api-client
+  e2e: e2e
+  eslint-config: packages/eslint-config
+  prettier-config: packages/prettier-config
   tsconfig: packages/tsconfig
 
 vcs:
   client: git
   defaultBranch: main
+  hooks:
+    pre-push:
+      - python3 scripts/docs-check.py

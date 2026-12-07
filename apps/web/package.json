@@ -11,16 +11,19 @@
     "server-only": "catalog:"
   },
   "devDependencies": {
+    "@eneba/eslint-config": "workspace:*",
     "@eneba/tsconfig": "workspace:*",
-    "@playwright/test": "catalog:",
+    "@testing-library/dom": "catalog:",
+    "@testing-library/jest-dom": "catalog:",
+    "@testing-library/react": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "eslint": "catalog:",
-    "eslint-config-next": "catalog:",
-    "eslint-import-resolver-typescript": "catalog:",
-    "eslint-plugin-boundaries": "catalog:",
     "jiti": "catalog:",
-    "typescript": "catalog:"
+    "jsdom": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   }
 }

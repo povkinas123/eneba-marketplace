@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 test.describe("server-rendered health", () => {
@@ -7,7 +8,9 @@ test.describe("server-rendered health", () => {
     const response = await page.goto("/");
 
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("status", { name: "Server status" })).toHaveText("ok");
+    await expect(
+      page.getByRole("status", { name: "Server status" }),
+    ).toHaveText("ok");
   });
 });
 
@@ -27,7 +30,8 @@ test("rechecks health through the same-origin proxy", async ({ page }) => {
 
   const responsePromise = page.waitForResponse(
     (response) =>
-      response.url() === `${origin}/api/v1/healthz` && response.request().method() === "GET",
+      response.url() === `${origin}/api/v1/healthz` &&
+      response.request().method() === "GET",
   );
   await page.getByRole("button", { name: "Recheck from browser" }).click();
   const response = await responsePromise;
@@ -38,11 +42,40 @@ test("rechecks health through the same-origin proxy", async ({ page }) => {
   expect([...requestOrigins]).toEqual([origin]);
 });
 
-test("rejects unknown API paths and unsupported writes", async ({ request }) => {
+test("rejects unknown API paths and unsupported writes", async ({
+  request,
+}) => {
   const unknown = await request.get("/api/v1/unknown");
   expect(unknown.status()).toBe(404);
-  expect(unknown.headers()["content-type"]).toContain("application/problem+json");
-  expect(await unknown.json()).toEqual({ type: "about:blank", status: 404, title: "Not Found" });
+  expect(unknown.headers()["content-type"]).toContain(
+    "application/problem+json",
+  );
+  expect(await unknown.json()).toEqual({
+    type: "about:blank",
+    status: 404,
+    title: "Not Found",
+  });
 
   expect((await request.post("/api/v1/healthz")).status()).toBe(405);
+});
+
+test("the home page has no automatically detectable WCAG A or AA violations", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("status", { name: "Server status" })).toHaveText(
+    "ok",
+  );
+
+  const { violations } = await new AxeBuilder({ page })
+    .withTags([
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa",
+      "wcag22a",
+      "wcag22aa",
+    ])
+    .analyze();
+  expect(violations).toEqual([]);
 });

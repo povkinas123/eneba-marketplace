@@ -1,0 +1,13 @@
+{
+  "name": "@eneba/prettier-config",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.mjs",
+  "dependencies": {
+    "prettier-plugin-markdown-compact-tables": "catalog:"
+  },
+  "peerDependencies": {
+    "prettier": "^3.9.0"
+  }
+}

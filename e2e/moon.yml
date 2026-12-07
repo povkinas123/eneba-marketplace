@@ -1,0 +1,12 @@
+$schema: https://moonrepo.dev/schemas/project.json
+language: typescript
+dependsOn:
+  - id: eslint-config
+    scope: development
+  - id: tsconfig
+    scope: development
+tasks:
+  run:
+    command: pnpm exec playwright test
+    options:
+      cache: false

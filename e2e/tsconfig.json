@@ -1,0 +1,4 @@
+{
+  "extends": "@eneba/tsconfig/test.json",
+  "include": ["*.ts", "tests/**/*.ts"]
+}

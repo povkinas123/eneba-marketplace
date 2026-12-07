@@ -1,4 +1,4 @@
 {
-  "extends": "@eneba/tsconfig/strict.json",
-  "include": ["src/**/*.ts"]
+  "extends": "@eneba/tsconfig/library.json",
+  "include": ["src/**/*.ts", "eslint.config.ts"]
 }

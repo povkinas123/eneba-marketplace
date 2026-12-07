@@ -2,3 +2,7 @@ moon = "2.6.8"
 node = "26.14.0"
 pnpm = "12.26.0"
 go = "1.27.4"
+golangci-lint = "2.15.0"
+
+[plugins.tools]
+golangci-lint = "https://raw.githubusercontent.com/b4nst/proto-plugins/6574ad30cb7bd59b3429b0e2c51fe245d350ef70/toml/golangci-lint.toml"

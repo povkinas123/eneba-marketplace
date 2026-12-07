@@ -7,3 +7,6 @@ Use the [ADR template](template.md) for the next durable decision. Add the next 
 | 0001 | [Moon monorepo and pinned tools](0001-moon-monorepo.md) | Accepted | 2026-12-07 | — |
 | 0002 | [Feature slices and import boundaries](0002-feature-slices.md) | Accepted | 2026-12-07 | — |
 | 0003 | [Go OpenAPI contract and Next.js proxy](0003-openapi-and-next-proxy.md) | Accepted | 2026-12-07 | — |
+| 0004 | [Shared lint and formatting rules](0004-shared-lint-and-formatting.md) | Accepted | 2026-12-07 | — |
+| 0005 | [Layered tests with real containers](0005-layered-tests.md) | Accepted | 2026-12-07 | — |
+| 0006 | [Required CI result](0006-required-ci-result.md) | Accepted | 2026-12-07 | — |
