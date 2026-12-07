@@ -1,0 +1,12 @@
+$schema: 'https://moonrepo.dev/schemas/tasks.json'
+
+inheritedBy:
+  language: typescript
+
+tasks:
+  typecheck:
+    command: 'pnpm exec tsc --noEmit'
+    inputs:
+      - '**/*'
+      - '/packages/tsconfig/strict.json'
+      - '/pnpm-lock.yaml'

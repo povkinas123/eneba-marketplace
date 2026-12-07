@@ -1,0 +1,14 @@
+$schema: 'https://moonrepo.dev/schemas/project.json'
+
+language: typescript
+dependsOn:
+  - id: tsconfig
+    scope: development
+
+tasks:
+  generate:
+    command: 'pnpm exec openapi-typescript openapi.json --output src/schema.generated.ts'
+    deps:
+      - 'api:openapi'
+    options:
+      cache: false

@@ -1,0 +1,20 @@
+package httpapi
+
+import (
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humachi"
+	"github.com/go-chi/chi/v5"
+)
+
+// New registers the routes and returns their OpenAPI contract.
+func New() (*chi.Mux, *huma.OpenAPI) {
+	router := chi.NewRouter()
+	config := huma.DefaultConfig("Eneba API", "1.0.0")
+	config.OpenAPIPath = ""
+	config.DocsPath = ""
+	config.SchemasPath = ""
+	config.CreateHooks = nil
+	api := humachi.New(router, config)
+	registerHealth(api)
+	return router, api.OpenAPI()
+}

@@ -1,0 +1,21 @@
+$schema: 'https://moonrepo.dev/schemas/tasks.json'
+
+inheritedBy:
+  language: go
+
+tasks:
+  lint:
+    script: |
+      set -eu
+      unformatted=$(gofmt -l .)
+      if [ -n "$unformatted" ]; then
+        printf 'Run gofmt on these files:\n%s\n' "$unformatted" >&2
+        exit 1
+      fi
+      go vet ./...
+  test:
+    command: 'go test ./...'
+  build:
+    command: 'go build -o bin/api ./cmd/api'
+    outputs:
+      - 'bin/api'

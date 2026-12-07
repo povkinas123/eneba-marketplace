@@ -1,0 +1,26 @@
+{
+  "name": "@eneba/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@eneba/api-client": "workspace:*",
+    "client-only": "catalog:",
+    "next": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "server-only": "catalog:"
+  },
+  "devDependencies": {
+    "@eneba/tsconfig": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "eslint": "catalog:",
+    "eslint-config-next": "catalog:",
+    "eslint-import-resolver-typescript": "catalog:",
+    "eslint-plugin-boundaries": "catalog:",
+    "jiti": "catalog:",
+    "typescript": "catalog:"
+  }
+}

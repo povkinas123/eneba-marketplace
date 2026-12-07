@@ -1,0 +1,4 @@
+{
+  "extends": "@eneba/tsconfig/strict.json",
+  "include": ["src/**/*.ts"]
+}

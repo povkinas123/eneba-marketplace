@@ -1,0 +1,104 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+
+	"eneba.local/monorepo/apps/api/internal/httpapi"
+)
+
+const defaultOpenAPIPath = "../../packages/api-client/openapi.json"
+
+func main() {
+	if err := run(os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
+		slog.Error("API command failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string) error {
+	if len(args) == 0 {
+		return serve()
+	}
+	if args[0] != "openapi" {
+		return fmt.Errorf("unknown command %q", args[0])
+	}
+
+	flags := flag.NewFlagSet("openapi", flag.ContinueOnError)
+	output := flags.String("output", defaultOpenAPIPath, "destination for the OpenAPI JSON")
+	if err := flags.Parse(args[1:]); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
+	}
+	return exportOpenAPI(*output)
+}
+
+func serve() error {
+	addr := os.Getenv("API_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
+	}
+	router, _ := httpapi.New()
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	serveError := make(chan error, 1)
+	go func() {
+		slog.Info("Starting API", "addr", addr)
+		serveError <- server.ListenAndServe()
+	}()
+
+	select {
+	case err := <-serveError:
+		return err
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		return server.Shutdown(shutdownCtx)
+	}
+}
+
+func exportOpenAPI(output string) error {
+	_, spec := httpapi.New()
+	data, err := json.MarshalIndent(spec, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode OpenAPI: %w", err)
+	}
+
+	temp, err := os.CreateTemp(filepath.Dir(output), ".openapi-*.json")
+	if err != nil {
+		return fmt.Errorf("create temporary OpenAPI file: %w", err)
+	}
+	defer os.Remove(temp.Name())
+	defer temp.Close()
+	if _, err := temp.Write(append(data, '\n')); err != nil {
+		return fmt.Errorf("write OpenAPI: %w", err)
+	}
+	if err := temp.Chmod(0o644); err != nil {
+		return fmt.Errorf("set OpenAPI permissions: %w", err)
+	}
+	if err := temp.Close(); err != nil {
+		return fmt.Errorf("close OpenAPI: %w", err)
+	}
+	if err := os.Rename(temp.Name(), output); err != nil {
+		return fmt.Errorf("publish OpenAPI: %w", err)
+	}
+	return nil
+}

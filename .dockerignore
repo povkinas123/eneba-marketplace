@@ -1,0 +1,13 @@
+.git
+**/node_modules
+.moon/cache
+**/.next
+**/next-env.d.ts
+**/*.tsbuildinfo
+apps/api/bin
+**/playwright-report
+**/test-results
+**/.env
+**/.env.*
+.session-logs
+**/.DS_Store

@@ -1,0 +1,11 @@
+$schema: 'https://moonrepo.dev/schemas/workspace.json'
+
+projects:
+  web: apps/web
+  api: apps/api
+  api-client: packages/api-client
+  tsconfig: packages/tsconfig
+
+vcs:
+  client: git
+  defaultBranch: main
