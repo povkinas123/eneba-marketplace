@@ -1,0 +1,99 @@
+version: "2"
+
+run:
+  build-tags:
+    - integration
+  modules-download-mode: readonly
+
+linters:
+  default: standard
+  enable:
+    - depguard
+  settings:
+    depguard:
+      rules:
+        # **.go matches a feature's root files and its subdirectories.
+        account:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/account/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/account$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/account/
+              desc: "Compose features in internal/httpapi."
+        auth:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/auth/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/auth$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/auth/
+              desc: "Compose features in internal/httpapi."
+        cart:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/cart/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/cart$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/cart/
+              desc: "Compose features in internal/httpapi."
+        catalog:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/catalog/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/catalog$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/catalog/
+              desc: "Compose features in internal/httpapi."
+        checkout:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/checkout/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/checkout$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/checkout/
+              desc: "Compose features in internal/httpapi."
+        home:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/home/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/home$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/home/
+              desc: "Compose features in internal/httpapi."
+        orders:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/orders/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/orders$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/orders/
+              desc: "Compose features in internal/httpapi."
+        search:
+          list-mode: lax
+          files:
+            - "**/internal/features/*/**.go"
+            - "!**/internal/features/search/**.go"
+          deny:
+            - pkg: eneba.local/monorepo/apps/api/internal/features/search$
+              desc: "Compose features in internal/httpapi."
+            - pkg: eneba.local/monorepo/apps/api/internal/features/search/
+              desc: "Compose features in internal/httpapi."
+
+formatters:
+  enable:
+    - gofmt

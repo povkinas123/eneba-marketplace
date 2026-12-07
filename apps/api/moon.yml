@@ -1,17 +1,38 @@
-$schema: 'https://moonrepo.dev/schemas/project.json'
+$schema: "https://moonrepo.dev/schemas/project.json"
 
 language: go
 layer: application
 
 tasks:
   dev:
-    command: ['go', 'run', './cmd/api']
+    command: ["go", "run", "./cmd/api"]
     preset: server
   lint:
     checks:
       - check: requirement
         script: go test ./internal/architecture -run '^TestFeatureImports$' -count=1
-  openapi:
-    command: ['go', 'run', './cmd/api', 'openapi']
+  test-integration:
+    command:
+      [
+        "go",
+        "test",
+        "-tags",
+        "integration",
+        "-count",
+        "1",
+        "-timeout",
+        "5m",
+        "./integration",
+      ]
+    inputs:
+      - "**/*"
+      - "/.dockerignore"
+      - "/.prototools"
+      - "/.moon/tools/**/*"
     options:
       cache: false
+  openapi:
+    command: ["go", "run", "./cmd/api", "openapi"]
+    options:
+      cache: false
+      runInCI: false

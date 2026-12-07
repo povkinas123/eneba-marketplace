@@ -1,0 +1,17 @@
+{
+  "name": "@eneba/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@eneba/eslint-config": "workspace:*",
+    "@eneba/tsconfig": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "jiti": "catalog:",
+    "playwright-core": "catalog:",
+    "typescript": "catalog:"
+  }
+}

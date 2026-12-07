@@ -11,7 +11,7 @@ Both apps reserve `home`, `catalog`, `search`, `cart`, `checkout`, `orders`, `ac
 | Next.js | `apps/web/src/features/<feature>` | `src/app` composes pages and routes. `src/lib` holds shared infrastructure such as API wrappers. |
 | Go | `apps/api/internal/features/<feature>` | `cmd/api` starts the process. `internal/httpapi` sets up Huma, registers routes, and holds the operational health endpoint. |
 
-Features can import their own code and shared infrastructure. Compose work spanning multiple features in route or HTTP composition code. Keep shared infrastructure independent of individual features. Web ESLint resolves aliases and relative imports to enforce this rule, and Go lint checks feature imports in Go source.
+Features can import their own code and shared infrastructure. Compose work spanning multiple features in route or HTTP composition code. Keep shared infrastructure independent of individual features. The shared ESLint flat config resolves aliases and relative imports and enforces the web boundaries. Go uses golangci-lint's depguard to block sibling feature packages, including stores and database packages. An architecture test also checks sibling imports and shared dependency direction. [Shared lint and formatting ADR](adr/0004-shared-lint-and-formatting.md)
 
 ## HTTP contract
 

@@ -1,5 +1,11 @@
 {
   "name": "eneba-monorepo",
   "private": true,
-  "packageManager": "pnpm@12.26.0"
+  "packageManager": "pnpm@12.26.0",
+  "devDependencies": {
+    "@eneba/prettier-config": "workspace:*",
+    "markdownlint": "catalog:",
+    "markdownlint-cli2": "catalog:",
+    "prettier": "catalog:"
+  }
 }

@@ -8,7 +8,11 @@
     "openapi-fetch": "catalog:"
   },
   "devDependencies": {
+    "@eneba/eslint-config": "workspace:*",
     "@eneba/tsconfig": "workspace:*",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "jiti": "catalog:",
     "openapi-typescript": "catalog:",
     "typescript": "catalog:"
   }

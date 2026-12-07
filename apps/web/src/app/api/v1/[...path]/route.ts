@@ -4,7 +4,11 @@ import { createServerApiClient } from "@/lib/api/server";
 const headers = { "Cache-Control": "no-store" };
 
 function problem(status: number, title: string) {
-  const body = { type: "about:blank", status, title } satisfies components["schemas"]["ErrorModel"];
+  const body = {
+    type: "about:blank",
+    status,
+    title,
+  } satisfies components["schemas"]["ErrorModel"];
 
   return Response.json(body, {
     status,
@@ -12,7 +16,10 @@ function problem(status: number, title: string) {
   });
 }
 
-export async function GET(request: Request, context: RouteContext<"/api/v1/[...path]">) {
+export async function GET(
+  request: Request,
+  context: RouteContext<"/api/v1/[...path]">,
+) {
   const { path } = await context.params;
 
   if (path.length !== 1 || path[0] !== "healthz") {
@@ -20,9 +27,12 @@ export async function GET(request: Request, context: RouteContext<"/api/v1/[...p
   }
 
   try {
-    const { data, response } = await createServerApiClient().GET("/v1/healthz", {
-      signal: request.signal,
-    });
+    const { data, response } = await createServerApiClient().GET(
+      "/v1/healthz",
+      {
+        signal: request.signal,
+      },
+    );
 
     if (response.ok && data) {
       return Response.json(data, { headers });

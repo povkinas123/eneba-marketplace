@@ -2,11 +2,12 @@
 
 ## Tools
 
-Install Git, Make, and Proto **0.64.2** for host development. Ensure the Proto shims directory is on your `PATH`. Use Docker Engine and the Compose plugin for the container workflow. [Proto release](https://github.com/moonrepo/proto/releases/tag/v0.64.2)
+Install Git, Make, Python **3.9** or newer, and Proto **0.64.2** for host development. Ensure the Proto shims directory is on your `PATH`. Use Docker Engine and the Compose plugin for the container workflow. [Proto release](https://github.com/moonrepo/proto/releases/tag/v0.64.2)
 
-The repository pins Moon **2.6.8**, Node.js **26.14.0 LTS**, pnpm **12.26.0**, and Go **1.27.4** in `.prototools`. JavaScript library versions are defined in the workspace catalog. TypeScript **5.9.3** satisfies the OpenAPI generator’s TypeScript 5 peer range, and ESLint **9.39.5** satisfies the Next.js preset’s bundled plugin peers.
+The repository pins Moon **2.6.8**, Node.js **26.14.0 LTS**, pnpm **12.26.0**, Go **1.27.4**, and golangci-lint **2.15.0** in `.prototools`. JavaScript library versions are defined in the workspace catalog. TypeScript **5.9.3** satisfies the OpenAPI generator’s TypeScript 5 peer range, and ESLint **9.39.5** satisfies the Next.js preset’s bundled plugin peers. Proto requires trust for the repository-local linter plugin pin. Review `.prototools`, then trust it and bootstrap the checkout.
 
 ```sh
+proto trust .prototools
 make bootstrap
 make dev
 ```
@@ -28,7 +29,7 @@ make logs
 | `API_ADDR` | `127.0.0.1:8080` | `0.0.0.0:8080` | Go’s bind address. |
 | `API_ORIGIN` | `http://127.0.0.1:8080` | `http://api:8080` | Next.js server-side Go origin. |
 
-Supply local overrides in the process environment or an ignored Next.js local environment file for web-only settings. Keep secret values in ignored environment files or the deployment secret store.
+Supply local overrides in the process environment or an ignored Next.js local environment file for web-only settings. Keep secret values in ignored environment files or the deployment secret store. Set `COMPOSE_PROJECT_NAME` and `WEB_PORT` to run a second Compose stack. Point Playwright at its web port with `PLAYWRIGHT_BASE_URL`. Use the same Compose project name with `make down`.
 
 ## Checks and contract updates
 
@@ -36,26 +37,34 @@ Supply local overrides in the process environment or an ignored Next.js local en
 make check
 ```
 
-This runs lint, typecheck, tests, production builds, and the generated-file drift check. See the [complete Make and Moon command table](../AGENTS.md#commands) to run a subset.
+This runs lint, typecheck, Vitest and Go unit tests, production builds, the generated-file drift check, and documentation checks. See the [complete Make and Moon command table](../AGENTS.md#commands) to run a subset.
 
-The smoke tests run in local Chromium against the Compose stack. After installing workspace dependencies, install the Playwright browser once and then run the test.
+Run the Go integration tests with `make test-integration` and Docker running. Testcontainers builds the production API image and starts a disposable container to check its health endpoint over HTTP. The browser suite runs in local Chromium against the production Compose stack. After installing workspace dependencies, install the Playwright browser once and then run the tests.
 
 ```sh
-pnpm --filter @eneba/web exec playwright install chromium
+pnpm --filter @eneba/e2e exec playwright install chromium
 make up
 make smoke
 ```
 
-The tests verify that the server status renders with JavaScript disabled, the button calls the same-origin proxy and renders its response, and the proxy responds appropriately to an unknown path and unsupported write.
+The browser tests verify that the server status renders with JavaScript disabled, the button calls the same-origin proxy and renders its response, and the proxy responds appropriately to an unknown path and unsupported write. A separate axe test checks for automatically detectable WCAG A and AA violations on the home page. [Test strategy ADR](adr/0005-layered-tests.md)
 
-To verify web import boundaries, run these probes from `apps/web`. Each must exit with a `boundaries/dependencies` error.
+To verify web import boundaries, run these probes from `apps/web`. Each ESLint invocation should exit with a `boundaries/dependencies` error.
 
 ```sh
-printf '%s\n' "import '@/features/home/health-button'" | pnpm exec eslint --stdin --stdin-filename src/features/search/probe.ts
-printf '%s\n' "import '../home/health-button'" | pnpm exec eslint --stdin --stdin-filename src/features/search/probe.ts
+pnpm exec next typegen
+probe=$(mktemp -d src/features/search/lint-probe-XXXXXX)
+printf '%s\n' "import '@/features/home/health-button'" > "$probe/probe.ts"
+pnpm exec eslint "$probe/probe.ts"
+printf '%s\n' "import '../../home/health-button'" > "$probe/probe.ts"
+pnpm exec eslint "$probe/probe.ts"
+rm "$probe/probe.ts"
+rmdir "$probe"
 ```
 
 When a Go operation or schema changes, run `make generate`. This exports `packages/api-client/openapi.json` and regenerates `packages/api-client/src/schema.generated.ts`. Review and commit both files with the Go change. `make check-generated` writes to a temporary directory and compares both files against fresh outputs.
+
+Run `make docs` to check Markdown lint, formatting, repository links, and the ADR index. Bootstrap installs a Git pre-push hook that repeats the offline link and ADR check against the local working tree. Follow the [CI guide](ci.md) to reproduce an affected CI run.
 
 ## Troubleshooting
 

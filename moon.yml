@@ -1,0 +1,42 @@
+$schema: https://moonrepo.dev/schemas/project.json
+language: javascript
+dependsOn:
+  - id: prettier-config
+    scope: development
+tasks:
+  format-check:
+    command: pnpm exec prettier --check '**/*.{ts,tsx,mjs,json,jsonc,yml,yaml}' --ignore-path .gitignore --ignore-path .prettierignore
+    inputs:
+      - "**/*.{ts,tsx,mjs,json,jsonc,yml,yaml}"
+      - ".gitignore"
+      - ".prettierignore"
+      - "pnpm-lock.yaml"
+      - "!packages/api-client/openapi.json"
+      - "!packages/api-client/src/schema.generated.ts"
+  docs-lint:
+    command: pnpm exec markdownlint-cli2
+    options:
+      cache: false
+  docs-format:
+    command: pnpm exec prettier --check '**/*.{md,markdown}' --ignore-path .gitignore --ignore-path .prettierignore
+    options:
+      cache: false
+  docs-check:
+    command: python3 scripts/docs-check.py
+    options:
+      cache: false
+  docs-test:
+    command: python3 -B -m unittest discover -s scripts -p 'test_docs_check.py' -v
+    options:
+      cache: false
+  codegen-fresh:
+    script: |
+      set -eu
+      tmpdir=$(mktemp -d)
+      trap 'rm -rf "$tmpdir"' EXIT
+      proto run go -- -C apps/api run ./cmd/api openapi --output "$tmpdir/openapi.json"
+      proto run pnpm -- --filter @eneba/api-client exec openapi-typescript "$tmpdir/openapi.json" --output "$tmpdir/schema.generated.ts"
+      diff -u packages/api-client/openapi.json "$tmpdir/openapi.json"
+      diff -u packages/api-client/src/schema.generated.ts "$tmpdir/schema.generated.ts"
+    options:
+      cache: false

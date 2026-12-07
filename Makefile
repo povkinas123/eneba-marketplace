@@ -1,8 +1,9 @@
-.PHONY: bootstrap dev up down logs lint typecheck test build generate check-generated check smoke
+.PHONY: bootstrap dev up down logs lint typecheck test test-integration build generate check-generated docs check smoke
 
 bootstrap:
 	proto install
 	proto run pnpm -- install --frozen-lockfile
+	proto run moon -- sync vcs-hooks
 
 dev:
 	proto run moon -- run web:dev api:dev
@@ -17,13 +18,16 @@ logs:
 	docker compose logs --follow
 
 lint:
-	proto run moon -- run web:lint api:lint
+	proto run moon -- run :lint repo:format-check
 
 typecheck:
-	proto run moon -- run web:typecheck api-client:typecheck
+	proto run moon -- run :typecheck
 
 test:
-	proto run moon -- run api:test
+	proto run moon -- run web:test api:test
+
+test-integration:
+	proto run moon -- run api:test-integration
 
 build:
 	proto run moon -- run web:build api:build
@@ -32,13 +36,10 @@ generate:
 	proto run moon -- run api-client:generate
 
 check-generated:
-	@set -eu; \
-	  tmpdir=$$(mktemp -d); \
-	  trap 'rm -rf "$$tmpdir"' EXIT; \
-	  proto run go -- -C apps/api run ./cmd/api openapi --output "$$tmpdir/openapi.json"; \
-	  proto run pnpm -- --filter @eneba/api-client exec openapi-typescript "$$tmpdir/openapi.json" --output "$$tmpdir/schema.generated.ts"; \
-	  diff -u packages/api-client/openapi.json "$$tmpdir/openapi.json"; \
-	  diff -u packages/api-client/src/schema.generated.ts "$$tmpdir/schema.generated.ts"
+	proto run moon -- run --base HEAD --head HEAD repo:codegen-fresh
+
+docs:
+	proto run moon -- run --base HEAD --head HEAD repo:docs-lint repo:docs-format repo:docs-check repo:docs-test
 
 check:
 	$(MAKE) lint
@@ -46,6 +47,7 @@ check:
 	$(MAKE) test
 	$(MAKE) build
 	$(MAKE) check-generated
+	$(MAKE) docs
 
 smoke:
-	proto run moon -- run web:smoke
+	proto run moon -- run --base HEAD --head HEAD web:smoke

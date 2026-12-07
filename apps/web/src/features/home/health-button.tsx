@@ -22,12 +22,18 @@ export function HealthButton() {
 
   return (
     <div>
-      <button type="button" disabled={loading} onClick={checkHealth}>
+      <button
+        type="button"
+        disabled={loading}
+        onClick={() => void checkHealth()}
+      >
         Recheck from browser
       </button>
       <p>
-        Browser status: {" "}
-        <output aria-label="Browser status">{loading ? "Checking…" : status}</output>
+        Browser status:{" "}
+        <output aria-label="Browser status">
+          {loading ? "Checking…" : status}
+        </output>
       </p>
     </div>
   );

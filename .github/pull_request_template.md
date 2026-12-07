@@ -1,3 +1,5 @@
+<!-- markdownlint-disable-file MD041 -->
+
 ## Change
 
 Describe the outcome and link the feature or issue. Include acceptance criteria or relevant behavior.

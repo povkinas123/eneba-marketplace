@@ -3,7 +3,10 @@ language: typescript
 layer: application
 dependsOn:
   - api-client
-  - tsconfig
+  - id: eslint-config
+    scope: development
+  - id: tsconfig
+    scope: development
 
 fileGroups:
   client:
@@ -13,22 +16,51 @@ fileGroups:
 tasks:
   dev:
     command: pnpm exec next dev
+  typegen:
+    command: pnpm exec next typegen
+    options:
+      cache: false
   lint:
-    command: pnpm exec eslint . --max-warnings 0
-  typecheck:
-    script: pnpm exec next typegen && pnpm exec tsc --noEmit
+    deps:
+      - "~:typegen"
     inputs:
-      - '@group(client)'
+      - "@group(client)"
+    options:
+      mutex: web-next-types
+  typecheck:
+    deps:
+      - "~:typegen"
+    inputs:
+      - "@group(client)"
+  test:
+    command: pnpm exec vitest run
+    inputs:
+      - "src/**/*"
+      - "vitest.config.ts"
+      - "tsconfig.json"
+      - "package.json"
+      - "@group(client)"
+      - "/packages/tsconfig/*.json"
+      - "/.prototools"
+      - "/pnpm-workspace.yaml"
+      - "/pnpm-lock.yaml"
   build:
     command: pnpm exec next build
+    deps:
+      - "~:typecheck"
     inputs:
-      - '**/*'
-      - '@group(client)'
-      - /packages/tsconfig/strict.json
+      - "**/*"
+      - "@group(client)"
+      - /packages/tsconfig/*.json
+      - /.prototools
+      - /pnpm-workspace.yaml
       - /pnpm-lock.yaml
     outputs:
       - .next/
+    options:
+      mutex: web-next-types
   smoke:
-    command: pnpm exec playwright test
+    deps:
+      - e2e:run
     options:
       cache: false
