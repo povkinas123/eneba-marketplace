@@ -16,6 +16,7 @@ type AuthEmail = {
 
 type AuthServices = {
   sendEmail?: (message: AuthEmail) => Promise<void>;
+  demoWithoutEmail?: boolean;
 };
 
 export function authOrigin() {
@@ -48,7 +49,10 @@ export function githubCredentials() {
   return clientId && clientSecret ? { clientId, clientSecret } : null;
 }
 
-export function createAuth({ sendEmail }: AuthServices = {}) {
+export function createAuth({
+  sendEmail,
+  demoWithoutEmail = false,
+}: AuthServices = {}) {
   const baseURL = authOrigin();
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret || secret.length < 32) {
@@ -67,6 +71,7 @@ export function createAuth({ sendEmail }: AuthServices = {}) {
 
   const github = githubCredentials();
   const clientIpHeader = process.env.AUTH_CLIENT_IP_HEADER;
+  const deliverEmail = demoWithoutEmail ? undefined : sendEmail;
 
   return betterAuth({
     baseURL,
@@ -80,14 +85,14 @@ export function createAuth({ sendEmail }: AuthServices = {}) {
     emailAndPassword: {
       enabled: true,
       autoSignIn: false,
-      requireEmailVerification: true,
+      requireEmailVerification: !demoWithoutEmail,
       minPasswordLength: minimumPasswordLength,
       maxPasswordLength: 128,
       resetPasswordTokenExpiresIn: 30 * minute,
       revokeSessionsOnPasswordReset: true,
-      sendResetPassword: sendEmail
+      sendResetPassword: deliverEmail
         ? ({ user, url }) =>
-            sendEmail({
+            deliverEmail({
               kind: "reset-password",
               to: user.email,
               name: user.name,
@@ -96,13 +101,13 @@ export function createAuth({ sendEmail }: AuthServices = {}) {
         : undefined,
     },
     emailVerification: {
-      sendOnSignUp: true,
-      sendOnSignIn: true,
+      sendOnSignUp: !demoWithoutEmail,
+      sendOnSignIn: !demoWithoutEmail,
       autoSignInAfterVerification: false,
       expiresIn: day,
-      sendVerificationEmail: sendEmail
+      sendVerificationEmail: deliverEmail
         ? ({ user, url }) =>
-            sendEmail({
+            deliverEmail({
               kind: "verify-email",
               to: user.email,
               name: user.name,
@@ -136,6 +141,39 @@ export function createAuth({ sendEmail }: AuthServices = {}) {
         "/jwks": false,
       },
     },
+    databaseHooks: demoWithoutEmail
+      ? {
+          user: {
+            create: {
+              before: (user, ctx) =>
+                Promise.resolve(
+                  ctx?.path === "/sign-up/email"
+                    ? { data: { ...user, emailVerified: true } }
+                    : undefined,
+                ),
+            },
+          },
+          session: {
+            create: {
+              async before(session, ctx) {
+                if (ctx?.path !== "/sign-in/email") return;
+
+                // Better Auth calls this after accepting the credential and
+                // before creating the session for that user.
+                const adapter = ctx.context.internalAdapter;
+                const user = await adapter.findUserById(session.userId);
+                if (!user) return false;
+                if (user.emailVerified) return;
+
+                const verified = await adapter.updateUser(user.id, {
+                  emailVerified: true,
+                });
+                if (!verified.emailVerified) return false;
+              },
+            },
+          },
+        }
+      : undefined,
     advanced: {
       database: { generateId: "uuid" },
       // Trust an IP header only when the ingress overwrites it.

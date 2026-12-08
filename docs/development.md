@@ -38,7 +38,7 @@ Supply local overrides in the process environment or an ignored Next.js local en
 
 `make dev` starts Mailpit for the host app. `make up` starts it with the Compose stack. Open the inbox on port 8025 and use port 1025 for host SMTP. For a second stack, set `MAILPIT_WEB_PORT` and `MAILPIT_SMTP_PORT` along with the web and Postgres ports. Use the same values for `make seed` and `make smoke`. [Mailpit inbox](http://127.0.0.1:8025)
 
-`make dev` and `make up` generate and reuse two separate secrets in the ignored `.env.auth.local` file. Deployments inject `BETTER_AUTH_SECRET` into Next.js and `EMAIL_HMAC_SECRET` into both services. Keep the Better Auth secret stable across restarts so sessions and stored signing keys remain usable.
+`make dev` and `make up` generate and reuse two separate secrets in the ignored `.env.auth.local` file. Deployments inject `BETTER_AUTH_SECRET` into Next.js. Deployments with email delivery also inject `EMAIL_HMAC_SECRET` into both services. Keep the Better Auth secret stable across restarts so sessions and stored signing keys remain usable.
 
 | Variable | Purpose |
 | --- | --- |
@@ -130,7 +130,7 @@ Use a Stripe test card to pay in the Payment Element. Configure deployed ingress
 
 ## Hosted sandbox demo
 
-Follow the [deployment runbook](deployment.md) for the Vercel project settings, release, and rollback. Apply production migrations over the direct Neon connection before releasing. `make seed-production` is an explicit operator command for an empty demo database. Use the direct connection and the same inventory encryption secret as the hosted API.
+Follow the [deployment runbook](deployment.md) for the Vercel project settings, release, and rollback. Apply production migrations over the direct Neon connection before releasing. `make seed-production` is an explicit operator command for an empty demo database. Use the direct connection and the same inventory encryption secret as the hosted API. The [password-only demo mode](deployment.md#demo-authentication-without-email) is a storefront deployment option. Ordinary local development uses Mailpit to exercise email verification and reset links.
 
 Run the dedicated anonymous smoke suite against any seeded stack by setting `PLAYWRIGHT_BASE_URL` to its web origin and running:
 

@@ -9,7 +9,7 @@ Two Vercel Hobby projects serve the demo. `eneba-marketplace` serves Next.js and
 3. **Configure the API project.** In the same Vercel scope, link `eneba-api` to the same GitHub repository. Select the Container preset and set the Root Directory to `apps/api` so [Dockerfile.vercel](../apps/api/Dockerfile.vercel) builds with that directory as its context. Track `main`, expose system environment variables, and allow public requests to the production API origin so Stripe can reach the webhook. The [API project configuration](../apps/api/vercel.json) supplies the maintenance schedule. Both project configurations disable automatic Git deployments. [Vercel monorepos](https://vercel.com/docs/monorepos) · [Vercel Container runtime](https://vercel.com/kb/guide/docker)
 4. **Reuse the demo database.** Point both projects' runtime `DATABASE_URL` at the existing Neon TLS pooler. Reuse the production `ORDER_KEYS_SECRET` on the API. It is the base64-encoded 32-byte key used by the catalog seed. For a fresh Neon database, first run [the initialization SQL](../infra/postgres/init.sql) in the Neon SQL Editor to enable `pg_trgm`, `unaccent`, and `citext`. Preserve the existing catalog on a cutover. [Neon pooling](https://neon.com/docs/connect/connection-pooling)
 5. **Create the new Stripe endpoint.** In the existing sandbox's Workbench, create an HTTPS snapshot event destination at the new API origin's `/v1/webhooks/stripe`. Subscribe to `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.canceled`. Set `PAYMENT_PROVIDER=stripe` on the API. Use the existing sandbox API key and the signing secret for the new destination on the API. Keep the matching sandbox publishable key on the frontend. [Stripe webhooks](https://docs.stripe.com/webhooks)
-6. **Configure auth and optional email.** Keep `SITE_ORIGIN` on both projects and `WEB_INTERNAL_ORIGIN` on the API pointed at the canonical frontend HTTPS origin. Retain the frontend's Better Auth secret and set `AUTH_CLIENT_IP_HEADER=x-vercel-forwarded-for`. If you control a sending domain, verify its DNS records in Resend, create a domain-scoped sending key, disable click and open tracking, and set the email variables below. Otherwise use the [reviewer fallback](#reviewer-fallback-without-a-sending-domain). [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction) · [Vercel request headers](https://vercel.com/docs/headers/request-headers)
+6. **Configure auth and optional email.** Keep `SITE_ORIGIN` on both projects and `WEB_INTERNAL_ORIGIN` on the API pointed at the canonical frontend HTTPS origin. Retain the frontend's Better Auth secret and set `AUTH_CLIENT_IP_HEADER=x-vercel-forwarded-for`. If you control a sending domain, verify its DNS records in Resend, create a domain-scoped sending key, disable click and open tracking, and set the email variables below. Otherwise use [demo authentication without email](#demo-authentication-without-email). [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction) · [Vercel request headers](https://vercel.com/docs/headers/request-headers)
 
 ### Environment variable names
 
@@ -20,6 +20,7 @@ Enter project secrets directly in the relevant Vercel environment settings. The 
 | API Production | `PORT=8080`, `API_BACKGROUND_MODE=scheduled`, `CRON_SECRET` (random, at least 32 characters of visible ASCII without spaces), pooled `DATABASE_URL`, existing `ORDER_KEYS_SECRET`, `SITE_ORIGIN`, `WEB_INTERNAL_ORIGIN`, `PAYMENT_PROVIDER=stripe`, sandbox `STRIPE_SECRET_KEY`, new `STRIPE_WEBHOOK_SECRET` |
 | API Production, optional Resend | `EMAIL_HMAC_SECRET`, matching the frontend's value |
 | Frontend Production | Server-only `API_ORIGIN` set to the canonical API HTTPS origin, `SITE_ORIGIN`, pooled `DATABASE_URL`, `BETTER_AUTH_SECRET` (at least 32 characters), `AUTH_CLIENT_IP_HEADER=x-vercel-forwarded-for`, sandbox `STRIPE_PUBLISHABLE_KEY` |
+| Frontend Production, demo without email | `DEMO_AUTH_WITHOUT_EMAIL=true` |
 | Frontend Production, optional Resend | `EMAIL_PROVIDER=resend`, `EMAIL_FROM` set to the verified sender, `RESEND_API_KEY`, `EMAIL_HMAC_SECRET` matching the API |
 | Frontend Production, optional GitHub sign-in | `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for an app registered to the canonical frontend origin with callback path `/api/auth/callback/github` |
 | Frontend Preview | Server-only `API_ORIGIN` set to the canonical API HTTPS origin |
@@ -73,34 +74,17 @@ printf '%s\n' "$deployment_request" |
 
 Record the returned deployment ID and check the deployment dashboard until it serves the production alias. If Vercel requires initial project settings for a project's first deployment, use **Deployments → Create Deployment** in that project and enter the full green SHA, with the linked project settings and Production target. Build readiness alone does not confirm that an alias serves the release. Use the health checks above. [Vercel CLI API](https://vercel.com/docs/cli/api) · [Create a deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment) · [Dashboard deployment from a Git reference](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference)
 
-## Reviewer fallback without a sending domain
+## Demo authentication without email
 
-Keep `EMAIL_PROVIDER`, `EMAIL_FROM`, and `RESEND_API_KEY` unset. Leave the API's `EMAIL_HMAC_SECRET` unset to skip email dispatch while retaining order notification jobs. Resend's test sender can only reach the email address on the Resend account. [Resend testing-domain restriction](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
+For the isolated sandbox storefront, set `DEMO_AUTH_WITHOUT_EMAIL=true` on the frontend's Vercel **Production** environment and release the passing revision. Leave `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY`, and the frontend and API copies of `EMAIL_HMAC_SECRET` unset for this deployment. The API can still fulfill Stripe sandbox orders and reveal keys in the account. Resend's test sender only reaches the email address on the Resend account. [Resend testing-domain restriction](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain) · [Demo authentication ADR](adr/0022-sandbox-password-auth.md)
 
-After the storefront is live, create a normal account named **Demo Reviewer** with a unique, non-deliverable demo email address, such as a unique local part at `marketplace.example.invalid`. Use a new password and share it with reviewers privately from your secret store. Let the storefront create the account before an operator marks that synthetic account as verified in the target Neon database. In the Neon SQL Editor, replace the example email in the query with the exact address entered during signup.
+Create a reviewer account on the public storefront with a unique, non-deliverable demo email address, such as a unique local part at `marketplace.example.invalid`, then sign in with its password. New password accounts become verified on creation. Existing password accounts become verified after a successful sign-in with their current password. If you already have the reviewer's credentials in macOS Passwords or Keychain, use that entry. Share credentials with reviewers privately through your password manager. Reviewers who use the same account share its cart and order history.
 
-```sql
-UPDATE auth."user" AS u
-SET "emailVerified" = true, "updatedAt" = CURRENT_TIMESTAMP
-WHERE u.email = 'reviewer-unique@marketplace.example.invalid'
-  AND u.name = 'Demo Reviewer'
-  AND NOT u."emailVerified"
-  AND EXISTS (
-    SELECT 1
-    FROM auth."account" AS a
-    WHERE a."userId" = u.id
-      AND a."accountId" = u.id::text
-      AND a."providerId" = 'credential'
-      AND a.password IS NOT NULL
-  )
-RETURNING u.email, u."emailVerified";
-```
-
-Confirm exactly one row changed, then sign in through the public storefront. This account can pay with a sandbox test card and reveal fulfilled demo keys. Self-service signup verification, verification resends, password resets by email, and order notifications remain unavailable. A shared reviewer account shares its cart and order history among its users.
+The demo uses email addresses as login identifiers only. Signup and sign-in establish no proof of mailbox ownership. Email verification links, verification resends, password resets by email, and order email notifications are unavailable in this mode. Keep the flag unset on regular deployments that use email verification. Demo verification flags persist in the sandbox database, so use separate auth data for any deployment that relies on mailbox ownership.
 
 ## Verify checkout and key reveal
 
-On the canonical storefront, sign in with a verified shopper or the dedicated reviewer account. Buy a synthetic key with a Stripe test card, open the protected order, and reveal the key. Check that the new Workbench destination shows successful webhook delivery. When Resend is configured, also verify that the order notification arrives and links to the order detail. Keep the demo key, password, checkout return URL, and authentication links out of logs and test artifacts. [Stripe test cards](https://docs.stripe.com/testing) · [Checkout reconciliation](architecture.md#checkout)
+On the canonical storefront, sign in with a verified shopper or a demo reviewer account. Buy a synthetic key with a Stripe test card, open the protected order, and reveal the key. Check that the new Workbench destination shows successful webhook delivery. When Resend is configured, also verify that the order notification arrives and links to the order detail. Keep the demo key, password, checkout return URL, and authentication links out of logs and test artifacts. [Stripe test cards](https://docs.stripe.com/testing) · [Checkout reconciliation](architecture.md#checkout)
 
 ## Operate the demo
 

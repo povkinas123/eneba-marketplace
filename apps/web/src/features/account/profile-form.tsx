@@ -11,7 +11,15 @@ import {
 } from "@/lib/auth/profile-name";
 import { useHydrated } from "@/lib/use-hydrated";
 
-export function ProfileForm({ name, email }: { name: string; email: string }) {
+export function ProfileForm({
+  name,
+  email,
+  demoAuthWithoutEmail,
+}: {
+  name: string;
+  email: string;
+  demoAuthWithoutEmail: boolean;
+}) {
   const router = useRouter();
   const hydrated = useHydrated();
   const [displayName, setDisplayName] = useState(name);
@@ -71,7 +79,11 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
           }}
         />
         <dl>
-          <dt className="text-label font-semibold">Verified email address</dt>
+          <dt className="text-label font-semibold">
+            {demoAuthWithoutEmail
+              ? "Sign-in email address"
+              : "Verified email address"}
+          </dt>
           <dd className="wrap-anywhere text-body text-muted">{email}</dd>
         </dl>
         <Button

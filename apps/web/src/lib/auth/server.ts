@@ -7,6 +7,7 @@ import { cache } from "react";
 import { isCatalogPreview } from "../deployment";
 import { sendAuthEmail } from "../email/sender";
 import { createAuth } from "./config";
+import { isDemoAuthWithoutEmail } from "./demo";
 
 let auth: ReturnType<typeof createAuth> | undefined;
 export type AuthSession = ReturnType<typeof createAuth>["$Infer"]["Session"];
@@ -16,6 +17,7 @@ export function getAuth() {
     throw new Error("Auth is disabled in catalog previews");
 
   auth ??= createAuth({
+    demoWithoutEmail: isDemoAuthWithoutEmail(),
     sendEmail(message) {
       after(async () => {
         try {

@@ -163,4 +163,42 @@ describe("account authentication operations", () => {
     const forwarded = auth.handler.mock.calls[0]?.[0] as Request | undefined;
     expect(await forwarded?.json()).toEqual({ name: "Local Shopper" });
   });
+
+  it("disables email endpoints in demo mode and leaves credential signup open", async () => {
+    vi.stubEnv("DEMO_AUTH_WITHOUT_EMAIL", "true");
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    for (const response of [
+      await get("verify-email?token=fixture"),
+      await get("reset-password/fixture"),
+      await post("send-verification-email", {}),
+      await post("request-password-reset", {}),
+      await post("reset-password", {}),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
+    }
+    expect(auth.handler).not.toHaveBeenCalled();
+    expect((await post("sign-up/email", {})).status).toBe(200);
+    expect(auth.handler).toHaveBeenCalledOnce();
+
+    vi.stubEnv("DEMO_AUTH_WITHOUT_EMAIL", "false");
+    expect((await get("verify-email?token=fixture")).status).toBe(200);
+  });
+
+  it("reports the persisted verification state after demo credential sign-in", async () => {
+    vi.stubEnv("DEMO_AUTH_WITHOUT_EMAIL", "true");
+    vi.stubEnv("VERCEL_ENV", "production");
+    auth.handler.mockResolvedValueOnce(
+      Response.json({
+        token: "fixture-token",
+        user: { id: "shopper", emailVerified: false },
+      }),
+    );
+
+    const response = await post("sign-in/email", {});
+    expect(await response.json()).toEqual({
+      user: { id: "shopper", emailVerified: true },
+    });
+  });
 });

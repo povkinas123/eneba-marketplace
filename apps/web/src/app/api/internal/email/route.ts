@@ -1,3 +1,4 @@
+import { isDemoAuthWithoutEmail } from "@/lib/auth/demo";
 import { isCatalogPreview } from "@/lib/deployment";
 import { sendOrderDelivered } from "@/lib/email/sender";
 import { isAuthenticEmailRequest } from "@/lib/email/signature";
@@ -61,7 +62,7 @@ function parseDelivery(body: Uint8Array) {
 }
 
 export async function POST(request: Request): Promise<Response> {
-  if (isCatalogPreview()) return emptyResponse(404);
+  if (isCatalogPreview() || isDemoAuthWithoutEmail()) return emptyResponse(404);
 
   const secret = process.env.EMAIL_HMAC_SECRET;
   if (!secret || Buffer.byteLength(secret) < 32) return emptyResponse(503);
