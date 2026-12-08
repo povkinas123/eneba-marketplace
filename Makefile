@@ -24,13 +24,13 @@ typecheck:
 	proto run moon -- run :typecheck
 
 test:
-	proto run moon -- run web:test api:test
+	proto run moon -- run web:test api:test components:test
 
 test-integration:
 	proto run moon -- run api:test-integration
 
 build:
-	proto run moon -- run web:build api:build
+	proto run moon -- run web:build api:build components:build
 
 generate:
 	proto run moon -- run api-client:generate

@@ -1,0 +1,15 @@
+{
+  "extends": "@eneba/tsconfig/library.json",
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "src",
+    "tests",
+    ".storybook/*.ts",
+    ".storybook/*.tsx",
+    "eslint.config.ts",
+    "vitest.config.ts"
+  ]
+}

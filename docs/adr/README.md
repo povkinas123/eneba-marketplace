@@ -10,3 +10,5 @@ Use the [ADR template](template.md) for the next durable decision. Add the next 
 | 0004 | [Shared lint and formatting rules](0004-shared-lint-and-formatting.md) | Accepted | 2026-12-07 | — |
 | 0005 | [Layered tests with real containers](0005-layered-tests.md) | Accepted | 2026-12-07 | — |
 | 0006 | [Required CI result](0006-required-ci-result.md) | Accepted | 2026-12-07 | — |
+| 0007 | [Shared component library](0007-shared-component-library.md) | Accepted | 2026-12-08 | — |
+| 0008 | [Generated theme and accessibility checks](0008-generated-theme-and-accessibility-checks.md) | Accepted | 2026-12-08 | — |

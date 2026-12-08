@@ -37,7 +37,7 @@ Supply local overrides in the process environment or an ignored Next.js local en
 make check
 ```
 
-This runs lint, typecheck, Vitest and Go unit tests, production builds, the generated-file drift check, and documentation checks. See the [complete Make and Moon command table](../AGENTS.md#commands) to run a subset.
+This runs lint, typecheck, web and Go unit tests, component unit and contrast tests, production builds, the static Storybook build, the generated-file drift check, and documentation checks. See the [complete Make and Moon command table](../AGENTS.md#commands) to run a subset.
 
 Run the Go integration tests with `make test-integration` and Docker running. Testcontainers builds the production API image and starts a disposable container to check its health endpoint over HTTP. The browser suite runs in local Chromium against the production Compose stack. After installing workspace dependencies, install the Playwright browser once and then run the tests.
 
@@ -62,12 +62,35 @@ rm "$probe/probe.ts"
 rmdir "$probe"
 ```
 
-When a Go operation or schema changes, run `make generate`. This exports `packages/api-client/openapi.json` and regenerates `packages/api-client/src/schema.generated.ts`. Review and commit both files with the Go change. `make check-generated` writes to a temporary directory and compares both files against fresh outputs.
+When a Go operation or schema changes, run `make generate`. This exports `packages/api-client/openapi.json` and regenerates `packages/api-client/src/schema.generated.ts`. Review and commit both files with the Go change. `make check-generated` compares the tracked API client and theme artifacts with fresh outputs from a temporary directory.
 
 Run `make docs` to check Markdown lint, formatting, repository links, and the ADR index. Bootstrap installs a Git pre-push hook that repeats the offline link and ADR check against the local working tree. Follow the [CI guide](ci.md) to reproduce an affected CI run.
+
+## Shared components
+
+Run Storybook from the repository root and use its theme toolbar to inspect the same component in light and dark. Open the local web app to verify that its root layout renders Header and Footer and that the home page renders the example ProductCard. [Storybook](http://127.0.0.1:6006) · [Local web app](http://127.0.0.1:3000)
+
+```sh
+moon run components:storybook
+```
+
+Run the contrast assertions separately or run the Storybook accessibility suite. The suite uses axe in headless Chromium and runs each story in light and dark. Install Chromium once if the browser smoke suite has not already installed it.
+
+```sh
+pnpm --filter @eneba/e2e exec playwright install chromium
+moon run components:test
+moon run components:storybook-a11y
+```
+
+When theme values change, edit `packages/components/theme.json` and regenerate. The portable Node script `packages/components/scripts/gen-theme.mjs` updates `packages/components/src/theme.css` and `packages/components/src/theme-tokens.ts`. Review and commit both artifacts with the source change. [Component package guide](../packages/components/AGENTS.md) · [Eneba design reference](design/eneba-reference.md)
+
+```sh
+moon run components:generate-theme
+make check-generated
+```
 
 ## Troubleshooting
 
 - If port 3000 is occupied, stop the host Next.js process or the existing Compose stack before starting the other workflow.
 - If web reports the API is unavailable, check `API_ORIGIN`, `API_ADDR`, and the Go service logs. For Compose, confirm both services are healthy with `docker compose ps`.
-- If a generated-file check fails, run `make generate` and review the resulting source and contract diff.
+- If generated files drift, run `make generate` for API client outputs or `moon run components:generate-theme` for theme outputs, then review the diff.

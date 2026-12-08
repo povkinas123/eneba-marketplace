@@ -1,0 +1,73 @@
+import type { Meta, StoryObj } from "@storybook/react-vite";
+import { expect, fn } from "storybook/test";
+import { Button } from "./button";
+import { Filters } from "./filters";
+import { Input } from "./input";
+import { Select } from "./select";
+
+const meta = {
+  title: "Marketplace/Filters",
+  component: Filters,
+  decorators: [
+    (Story) => (
+      <div className="max-w-sm">
+        <Story />
+      </div>
+    ),
+  ],
+  args: {
+    groups: [
+      {
+        id: "platform",
+        label: "Platform",
+        options: [
+          { value: "steam", label: "Steam" },
+          { value: "xbox", label: "Xbox" },
+          { value: "switch", label: "Nintendo Switch", disabled: true },
+        ],
+      },
+      {
+        id: "region",
+        label: "Region",
+        options: [
+          { value: "global", label: "Global" },
+          { value: "eu", label: "Europe" },
+        ],
+      },
+    ],
+    selected: {},
+    onSelectionChange: fn(),
+  },
+} satisfies Meta<typeof Filters>;
+
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+export const Selection: Story = {
+  play: async ({ args, canvas, userEvent }) => {
+    await userEvent.click(canvas.getByRole("checkbox", { name: "Steam" }));
+    await expect(args.onSelectionChange).toHaveBeenCalledWith(
+      "platform",
+      "steam",
+      true,
+    );
+  },
+};
+
+export const SelectedWithControls: Story = {
+  args: {
+    selected: { platform: ["steam"], region: ["global"] },
+    sort: (
+      <Select
+        label="Sort by"
+        defaultValue="popular"
+        options={[
+          { value: "popular", label: "Most popular" },
+          { value: "price", label: "Lowest price" },
+        ]}
+      />
+    ),
+    priceRange: <Input label="Maximum price" type="number" min={0} />,
+    actions: <Button variant="secondary">Clear filters</Button>,
+  },
+};

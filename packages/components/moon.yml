@@ -1,0 +1,43 @@
+$schema: https://moonrepo.dev/schemas/project.json
+language: typescript
+layer: library
+dependsOn:
+  - id: eslint-config
+    scope: development
+  - id: tsconfig
+    scope: development
+
+tasks:
+  generate-theme:
+    command: node scripts/gen-theme.mjs
+    options:
+      cache: false
+  test:
+    command: node --test tests/theme.test.mts tests/cn.test.mts
+    inputs:
+      - "src/**/*"
+      - "tests/**/*"
+      - "package.json"
+      - "/.prototools"
+      - "/pnpm-lock.yaml"
+  storybook:
+    command: pnpm exec storybook dev --port 6006 --no-open
+    options:
+      cache: false
+      persistent: true
+  build:
+    command: pnpm exec storybook build
+    inputs:
+      - "src/**/*"
+      - ".storybook/**/*"
+      - "postcss.config.mjs"
+      - "tsconfig.json"
+      - "package.json"
+      - "/.prototools"
+      - "/pnpm-lock.yaml"
+    outputs:
+      - "storybook-static/"
+  storybook-a11y:
+    command: pnpm exec vitest run
+    options:
+      cache: false

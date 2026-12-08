@@ -13,6 +13,7 @@ tasks:
       - "pnpm-lock.yaml"
       - "!packages/api-client/openapi.json"
       - "!packages/api-client/src/schema.generated.ts"
+      - "!packages/components/src/theme-tokens.ts"
   docs-lint:
     command: pnpm exec markdownlint-cli2
     options:
@@ -38,5 +39,8 @@ tasks:
       proto run pnpm -- --filter @eneba/api-client exec openapi-typescript "$tmpdir/openapi.json" --output "$tmpdir/schema.generated.ts"
       diff -u packages/api-client/openapi.json "$tmpdir/openapi.json"
       diff -u packages/api-client/src/schema.generated.ts "$tmpdir/schema.generated.ts"
+      proto run node -- packages/components/scripts/gen-theme.mjs --out-dir "$tmpdir"
+      diff -u packages/components/src/theme.css "$tmpdir/theme.css"
+      diff -u packages/components/src/theme-tokens.ts "$tmpdir/theme-tokens.ts"
     options:
       cache: false

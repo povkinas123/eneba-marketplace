@@ -1,0 +1,11 @@
+@import "tailwindcss" source(none);
+@import "@repo/components/theme.css";
+
+@source "..";
+@source "../../../../packages/components/src";
+
+@layer base {
+  body {
+    min-height: 100dvh;
+  }
+}
