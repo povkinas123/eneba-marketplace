@@ -10,21 +10,24 @@ import (
 )
 
 const listStoreFacets = `-- name: ListStoreFacets :many
-WITH matched AS MATERIALIZED (
+WITH input AS (
+    SELECT catalog.normalize_search_text($1::text) AS term
+), matched AS MATERIALIZED (
     SELECT product.id, product.platform, product.kind, cheapest.price_cents,
-           ($1::text[] IS NULL OR product.platform = ANY($1::text[])) AS matches_platform,
-           ($2::text[] IS NULL OR product.kind = ANY($2::text[])) AS matches_kind,
-           ($3::text[] IS NULL OR EXISTS (
-               SELECT FROM catalog.product_regions AS region
-               WHERE region.product_id = product.id AND region.code = ANY($3::text[])
-           )) AS matches_region,
+           ($2::text[] IS NULL OR product.platform = ANY($2::text[])) AS matches_platform,
+           ($3::text[] IS NULL OR product.kind = ANY($3::text[])) AS matches_kind,
            ($4::text[] IS NULL OR EXISTS (
+               SELECT FROM catalog.product_regions AS region
+               WHERE region.product_id = product.id AND region.code = ANY($4::text[])
+           )) AS matches_region,
+           ($5::text[] IS NULL OR EXISTS (
                SELECT FROM catalog.product_genres AS genre
-               WHERE genre.product_id = product.id AND genre.code = ANY($4::text[])
+               WHERE genre.product_id = product.id AND genre.code = ANY($5::text[])
            )) AS matches_genre,
-           (($5::bigint IS NULL OR cheapest.price_cents >= $5)
-             AND ($6::bigint IS NULL OR cheapest.price_cents <= $6)) AS matches_price
+           (($6::bigint IS NULL OR cheapest.price_cents >= $6)
+             AND ($7::bigint IS NULL OR cheapest.price_cents <= $7)) AS matches_price
     FROM catalog.products AS product
+    CROSS JOIN input
     LEFT JOIN LATERAL (
         SELECT offer.price_cents
         FROM catalog.offers AS offer
@@ -37,6 +40,10 @@ WITH matched AS MATERIALIZED (
         LIMIT 1
     ) AS cheapest ON true
     WHERE product.active
+      AND (input.term IS NULL OR (char_length(input.term) >= 2 AND (
+          product.search_text ILIKE input.term || '%'
+          OR (char_length(input.term) >= 3 AND product.search_text OPERATOR(public.%>) input.term)
+      )))
 ), options AS (
     SELECT 'platform'::text AS dimension, platform AS value, platform AS label, count(*)::bigint AS count
     FROM matched
@@ -73,6 +80,7 @@ ORDER BY dimension, label, value
 `
 
 type ListStoreFacetsParams struct {
+	SearchTerm    *string
 	Platform      []string
 	Kind          []string
 	Region        []string
@@ -92,6 +100,7 @@ type ListStoreFacetsRow struct {
 
 func (q *Queries) ListStoreFacets(ctx context.Context, arg ListStoreFacetsParams) ([]ListStoreFacetsRow, error) {
 	rows, err := q.db.Query(ctx, listStoreFacets,
+		arg.SearchTerm,
 		arg.Platform,
 		arg.Kind,
 		arg.Region,
@@ -125,9 +134,13 @@ func (q *Queries) ListStoreFacets(ctx context.Context, arg ListStoreFacetsParams
 }
 
 const listStoreProducts = `-- name: ListStoreProducts :many
+WITH input AS (
+    SELECT catalog.normalize_search_text($10::text) AS term
+)
 SELECT product.slug, product.name, product.platform, product.region,
        product.image_url, product.kind, coalesce(cheapest.price_cents, -1)::bigint AS price_cents
 FROM catalog.products AS product
+CROSS JOIN input
 LEFT JOIN LATERAL (
     SELECT offer.price_cents
     FROM catalog.offers AS offer
@@ -140,6 +153,10 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS cheapest ON true
 WHERE product.active
+  AND (input.term IS NULL OR (char_length(input.term) >= 2 AND (
+      product.search_text ILIKE input.term || '%'
+      OR (char_length(input.term) >= 3 AND product.search_text OPERATOR(public.%>) input.term)
+  )))
   AND ($1::text[] IS NULL OR product.platform = ANY($1::text[]))
   AND ($2::text[] IS NULL OR product.kind = ANY($2::text[]))
   AND ($3::text[] IS NULL OR EXISTS (
@@ -153,6 +170,7 @@ WHERE product.active
   AND ($5::bigint IS NULL OR cheapest.price_cents >= $5)
   AND ($6::bigint IS NULL OR cheapest.price_cents <= $6)
 ORDER BY
+    CASE WHEN $7::text = 'relevance' THEN catalog.product_search_rank(product.search_text, input.term) END DESC,
     CASE WHEN $7::text = 'name_asc' THEN lower(product.name) END,
     CASE WHEN $7::text = 'price_asc' THEN cheapest.price_cents END ASC NULLS LAST,
     CASE WHEN $7::text = 'price_desc' THEN cheapest.price_cents END DESC NULLS LAST,
@@ -171,6 +189,7 @@ type ListStoreProductsParams struct {
 	Sort          string
 	PageOffset    int64
 	PageSize      int32
+	SearchTerm    *string
 }
 
 type ListStoreProductsRow struct {
@@ -194,6 +213,7 @@ func (q *Queries) ListStoreProducts(ctx context.Context, arg ListStoreProductsPa
 		arg.Sort,
 		arg.PageOffset,
 		arg.PageSize,
+		arg.SearchTerm,
 	)
 	if err != nil {
 		return nil, err

@@ -19,6 +19,16 @@ func TestMigrationCycle(t *testing.T) {
 
 	connection, provider := newMigrationProvider(t, startPostgres(t, ctx))
 
+	if _, err := provider.UpTo(ctx, 4); err != nil {
+		t.Fatalf("migrate to pre-search schema: %v", err)
+	}
+	if _, err := connection.ExecContext(ctx, `
+		INSERT INTO catalog.products (slug, name, platform, region)
+		VALUES ('legacy-search-product', 'Legacy · Title', 'Steam', 'Global')
+	`); err != nil {
+		t.Fatalf("insert pre-search product: %v", err)
+	}
+
 	if results := migrateUp(t, ctx, provider); len(results) == 0 {
 		t.Fatal("first Up applied no migrations")
 	}
@@ -30,6 +40,7 @@ func TestMigrationCycle(t *testing.T) {
 		t.Fatal("migration version is 0 after Up")
 	}
 	assertMarketplaceSchema(t, ctx, connection, true)
+	assertSearchDocument(t, ctx, connection)
 	assertMarketplaceConstraints(t, ctx, connection)
 
 	if _, err := provider.DownTo(ctx, 0); err != nil {
@@ -43,6 +54,24 @@ func TestMigrationCycle(t *testing.T) {
 	assertMarketplaceSchema(t, ctx, connection, true)
 	if results := migrateUp(t, ctx, provider); len(results) != 0 {
 		t.Fatalf("repeated Up applied %d migrations, want 0", len(results))
+	}
+}
+
+func assertSearchDocument(t *testing.T, ctx context.Context, connection *sql.DB) {
+	t.Helper()
+
+	var document string
+	if err := connection.QueryRowContext(ctx, `
+		SELECT search_text FROM catalog.products WHERE slug = 'legacy-search-product'
+	`).Scan(&document); err != nil || document != "legacy title" {
+		t.Fatalf("backfilled search text = %q, %v; want legacy title", document, err)
+	}
+	if err := connection.QueryRowContext(ctx, `
+		UPDATE catalog.products SET search_aliases = 'ALTERNATE / Title'
+		WHERE slug = 'legacy-search-product'
+		RETURNING search_text
+	`).Scan(&document); err != nil || document != "legacy title alternate title" {
+		t.Fatalf("regenerated search text = %q, %v; want legacy title alternate title", document, err)
 	}
 }
 
@@ -61,11 +90,12 @@ func assertMigrationVersion(t *testing.T, ctx context.Context, provider *goose.P
 func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.DB, wantPresent bool) {
 	t.Helper()
 
-	for _, table := range []string{
+	for _, relation := range []string{
 		"account.profiles",
 		"catalog.products",
 		"catalog.product_regions",
 		"catalog.product_genres",
+		"catalog.products_active_search_text_trgm_idx",
 		"catalog.sellers",
 		"catalog.offers",
 		"catalog.keys",
@@ -82,12 +112,12 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 		"home.section_products",
 	} {
 		var present bool
-		err := connection.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&present)
+		err := connection.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", relation).Scan(&present)
 		if err != nil {
-			t.Fatalf("check table %s: %v", table, err)
+			t.Fatalf("check relation %s: %v", relation, err)
 		}
 		if present != wantPresent {
-			t.Errorf("table %s present = %t, want %t", table, present, wantPresent)
+			t.Errorf("relation %s present = %t, want %t", relation, present, wantPresent)
 		}
 	}
 

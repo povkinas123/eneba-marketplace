@@ -25,24 +25,33 @@ export async function GET(
   const isHealth = path.length === 1 && path[0] === "healthz";
   const isCatalogFacets =
     path.length === 2 && path[0] === "products" && path[1] === "facets";
-  if (!isHealth && !isCatalogFacets) {
+  const isSearchSuggest =
+    path.length === 2 && path[0] === "search" && path[1] === "suggest";
+  if (!isHealth && !isCatalogFacets && !isSearchSuggest) {
     return problem(404, "Not Found");
   }
 
   try {
     const api = createServerApiClient();
+    const searchParams = new URL(request.url).searchParams;
+    const queryOptions = {
+      signal: request.signal,
+      // Keep repeat keys and invalid values intact for Huma validation.
+      querySerializer: () => searchParams.toString(),
+    };
     const { data, error, response } = isHealth
       ? await api.GET("/v1/healthz", { signal: request.signal })
-      : await api.GET("/v1/products/facets", {
-          signal: request.signal,
-          // Keep repeat keys and invalid values intact for Huma validation.
-          querySerializer: () => new URL(request.url).searchParams.toString(),
-        });
+      : isCatalogFacets
+        ? await api.GET("/v1/products/facets", queryOptions)
+        : await api.GET("/v1/search/suggest", {
+            ...queryOptions,
+            params: { query: { q: searchParams.get("q") ?? "" } },
+          });
 
     if (response.ok && data) {
       return Response.json(data, { headers });
     }
-    if (isCatalogFacets && response.status === 422 && error) {
+    if (!isHealth && response.status === 422 && error) {
       return Response.json(error, {
         status: response.status,
         headers: { ...headers, "Content-Type": "application/problem+json" },

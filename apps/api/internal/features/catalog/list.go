@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"eneba.local/monorepo/apps/api/internal/features/catalog/internal/catalogsql"
+	"eneba.local/monorepo/apps/api/internal/platform/db"
 )
 
 type Filters struct {
@@ -20,9 +21,10 @@ type Filters struct {
 
 type ListQuery struct {
 	Filters
-	Sort     string
-	Page     int32
-	PageSize int32
+	Sort       string
+	Page       int32
+	PageSize   int32
+	SearchTerm string
 }
 
 type ProductListing struct {
@@ -64,6 +66,12 @@ func (s *Store) ListProducts(ctx context.Context, query ListQuery) (ProductPage,
 	err := pgx.BeginTxFunc(ctx, s.pool, options, func(tx pgx.Tx) error {
 		queries := s.queries.WithTx(tx)
 		params := facetParams(query.Filters)
+		if query.SearchTerm != "" {
+			params.SearchTerm = &query.SearchTerm
+			if err := db.ConfigureTrigramSearch(ctx, tx); err != nil {
+				return err
+			}
+		}
 		facets, err := countFacets(ctx, queries, params)
 		if err != nil {
 			return err
@@ -75,13 +83,16 @@ func (s *Store) ListProducts(ctx context.Context, query ListQuery) (ProductPage,
 		}
 		// The requested sort and filters let PostgreSQL plan the listing against
 		// the matching indexes and stop pricing rows once the page is filled.
-		if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_custom_plan"); err != nil {
-			return fmt.Errorf("set catalog listing plan mode: %w", err)
+		if params.SearchTerm == nil {
+			if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode = force_custom_plan"); err != nil {
+				return fmt.Errorf("set catalog listing plan mode: %w", err)
+			}
 		}
 		rows, err := queries.ListStoreProducts(ctx, catalogsql.ListStoreProductsParams{
 			Platform: params.Platform, Kind: params.Kind, Region: params.Region, Genre: params.Genre,
 			MinPriceCents: params.MinPriceCents, MaxPriceCents: params.MaxPriceCents,
 			Sort: query.Sort, PageOffset: offset, PageSize: query.PageSize,
+			SearchTerm: params.SearchTerm,
 		})
 		if err != nil {
 			return fmt.Errorf("list store products: %w", err)
@@ -102,6 +113,22 @@ func (s *Store) ListProducts(ctx context.Context, query ListQuery) (ProductPage,
 
 func (s *Store) FacetCounts(ctx context.Context, filters Filters) (Facets, error) {
 	return countFacets(ctx, s.queries, facetParams(filters))
+}
+
+// FacetCountsForSearch limits each facet to products matching the search term.
+func (s *Store) FacetCountsForSearch(ctx context.Context, filters Filters, term string) (Facets, error) {
+	var facets Facets
+	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		if err := db.ConfigureTrigramSearch(ctx, tx); err != nil {
+			return err
+		}
+		params := facetParams(filters)
+		params.SearchTerm = &term
+		counts, err := countFacets(ctx, s.queries.WithTx(tx), params)
+		facets = counts
+		return err
+	})
+	return facets, err
 }
 
 func facetParams(filters Filters) catalogsql.ListStoreFacetsParams {

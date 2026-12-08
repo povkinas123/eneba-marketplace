@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -16,6 +17,8 @@ import (
 type catalogService interface {
 	ListProducts(context.Context, catalog.ListQuery) (catalog.ProductPage, error)
 	FacetCounts(context.Context, catalog.Filters) (catalog.Facets, error)
+	FacetCountsForSearch(context.Context, catalog.Filters, string) (catalog.Facets, error)
+	GetActiveProductBySlug(context.Context, string) (catalog.Product, error)
 }
 
 // A query value of zero is a price bound. Huma's parameter wrapper tracks
@@ -73,6 +76,15 @@ type catalogProductsInput struct {
 	Sort     string `query:"sort" default:"name_asc" enum:"name_asc,price_asc,price_desc,newest"`
 }
 
+type catalogFacetsInput struct {
+	CatalogFilterInput
+	Query string `query:"q" doc:"Limit facet counts to products matching this search term"`
+}
+
+type catalogProductInput struct {
+	Slug string `path:"slug"`
+}
+
 type CatalogProduct struct {
 	Slug       string  `json:"slug"`
 	Name       string  `json:"name"`
@@ -118,6 +130,10 @@ type catalogProductsOutput struct {
 
 type catalogFacetsOutput struct {
 	Body CatalogFacets
+}
+
+type catalogProductOutput struct {
+	Body CatalogProduct
 }
 
 func (input CatalogFilterInput) filters() (catalog.Filters, error) {
@@ -168,33 +184,74 @@ func registerCatalog(api huma.API, service catalogService) {
 			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
 		}
 
-		products := make([]CatalogProduct, 0, len(page.Products))
-		for _, product := range page.Products {
-			products = append(products, CatalogProduct{
-				Slug: product.Slug, Name: product.Name, Platform: product.Platform, Region: product.Region,
-				Type: product.Type, ImageURL: product.ImageURL, PriceCents: product.PriceCents, Currency: "EUR",
-			})
-		}
-		return &catalogProductsOutput{Body: CatalogProductPage{
-			Products: products, Page: input.Page, PageSize: input.PageSize, Total: page.Total, Facets: catalogFacets(page.Facets),
-		}}, nil
+		return &catalogProductsOutput{Body: catalogProductPage(page, input.Page, input.PageSize)}, nil
 	}, catalogOperation("listProducts", "List catalog products"))
 
-	huma.Get(api, "/v1/products/facets", func(ctx context.Context, input *CatalogFilterInput) (*catalogFacetsOutput, error) {
+	huma.Get(api, "/v1/products/facets", func(ctx context.Context, input *catalogFacetsInput) (*catalogFacetsOutput, error) {
 		filters, err := input.filters()
 		if err != nil {
 			return nil, err
 		}
+		var term string
+		if input.Query != "" {
+			term, err = searchTerm(input.Query)
+			if err != nil {
+				return nil, err
+			}
+		}
 		if service == nil {
 			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
 		}
-		facets, err := service.FacetCounts(ctx, filters)
+		var facets catalog.Facets
+		if term == "" {
+			facets, err = service.FacetCounts(ctx, filters)
+		} else {
+			facets, err = service.FacetCountsForSearch(ctx, filters, term)
+		}
 		if err != nil {
 			slog.ErrorContext(ctx, "Count catalog facets", "error", err)
 			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
 		}
 		return &catalogFacetsOutput{Body: catalogFacets(facets)}, nil
 	}, catalogOperation("getProductFacets", "Get catalog facet counts"))
+
+	huma.Get(api, "/v1/products/{slug}", func(ctx context.Context, input *catalogProductInput) (*catalogProductOutput, error) {
+		if service == nil {
+			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
+		}
+		product, err := service.GetActiveProductBySlug(ctx, input.Slug)
+		if errors.Is(err, catalog.ErrProductNotFound) {
+			return nil, huma.Error404NotFound("Product not found")
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "Get catalog product", "error", err)
+			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
+		}
+		return &catalogProductOutput{Body: catalogProduct(catalog.ProductListing{
+			Slug: product.Slug, Name: product.Name, Platform: product.Platform, Region: product.Region,
+			Type: product.Type, ImageURL: product.ImageURL, PriceCents: product.LowestPriceCents,
+		})}, nil
+	}, func(op *huma.Operation) {
+		catalogOperation("getProduct", "Get an active catalog product")(op)
+		op.Errors = append(op.Errors, http.StatusNotFound)
+	})
+}
+
+func catalogProductPage(page catalog.ProductPage, number, size int32) CatalogProductPage {
+	products := make([]CatalogProduct, 0, len(page.Products))
+	for _, product := range page.Products {
+		products = append(products, catalogProduct(product))
+	}
+	return CatalogProductPage{
+		Products: products, Page: number, PageSize: size, Total: page.Total, Facets: catalogFacets(page.Facets),
+	}
+}
+
+func catalogProduct(product catalog.ProductListing) CatalogProduct {
+	return CatalogProduct{
+		Slug: product.Slug, Name: product.Name, Platform: product.Platform, Region: product.Region,
+		Type: product.Type, ImageURL: product.ImageURL, PriceCents: product.PriceCents, Currency: "EUR",
+	}
 }
 
 func catalogOperation(id, summary string) func(*huma.Operation) {
