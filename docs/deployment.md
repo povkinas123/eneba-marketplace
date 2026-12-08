@@ -46,7 +46,7 @@ Keep `MIGRATE_ON_START` unset on Vercel. Keep the direct database connection on 
      proto run pnpm -- --filter @eneba/e2e exec playwright test tests/production.spec.ts --grep @smoke
    ```
 
-6. [Verify checkout and key reveal](#verify-checkout-and-key-reveal). Once the new Stripe endpoint has a successful delivery and the order is visible, disable the old Render Workbench destination and suspend the old service so its workers stop claiming work from Neon. Preserve their configuration during the cutover for rollback.
+6. After anonymous smoke passes, disable the old Render Workbench destination. [Verify checkout and key reveal](#verify-checkout-and-key-reveal) with a new test payment. Both endpoints share the Neon event table, so only the new destination should receive this payment's events. After verification, suspend the old service so its workers stop claiming work from Neon. Preserve the old configuration and re-enable its destination if you roll back to Render.
 
 ### Create an exact Git-backed Vercel deployment
 
