@@ -1,6 +1,6 @@
 import { Price } from "@repo/components/price";
 import Link from "next/link";
-import { formatDateTime } from "@/lib/format-date-time";
+import { LocalDateTime } from "@/lib/local-date-time";
 import type { OrdersPage } from "./purchases";
 import {
   formatOrderPrice,
@@ -43,12 +43,10 @@ export function OrderList({ result }: { result: OrdersPage }) {
               >
                 <span className="wrap-anywhere">Order {order.id}</span>
               </Link>
-              <time
+              <LocalDateTime
                 className="text-caption text-muted"
                 dateTime={order.created_at}
-              >
-                {formatDateTime(order.created_at)}
-              </time>
+              />
             </div>
             <div className="flex flex-wrap items-center gap-3 sm:justify-end">
               <OrderStatus status={order.status} />

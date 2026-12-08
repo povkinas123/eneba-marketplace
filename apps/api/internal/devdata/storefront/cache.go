@@ -64,7 +64,7 @@ func (c *cache) loadCheckpoint() error {
 		return errors.New("invalid cache checkpoint; use a new cache directory to start a new capture")
 	}
 	if time.Now().Before(c.run.RetryAfter) {
-		return fmt.Errorf("storefront paused this capture until %s", c.run.RetryAfter.UTC().Format(time.RFC3339))
+		return fmt.Errorf("storefront paused this capture until %s", c.run.RetryAfter.Local().Format(time.RFC3339))
 	}
 	return nil
 }

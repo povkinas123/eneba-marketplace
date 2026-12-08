@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { formatDateTime } from "@/lib/format-date-time";
+import { LocalDateTime } from "@/lib/local-date-time";
 import type { KeysPage } from "./purchases";
 import {
   PurchasePagination,
@@ -39,12 +39,10 @@ export function KeyList({ result }: { result: KeysPage }) {
               <p className="wrap-anywhere text-caption text-muted">
                 {key.seller_name}
               </p>
-              <time
+              <LocalDateTime
                 className="text-caption text-muted"
                 dateTime={key.purchased_at}
-              >
-                {formatDateTime(key.purchased_at)}
-              </time>
+              />
             </div>
             <Link
               href={`/account/orders/${key.order_id}#key-${key.id}`}

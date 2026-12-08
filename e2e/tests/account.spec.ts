@@ -2,13 +2,19 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { signUpVerifiedShopper, submitSignIn } from "./helpers/auth";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const fixtureKey = /DEMO-KEY-ORBIT-00[12]/;
+const timezoneId = "Pacific/Auckland";
+const dateTimeFormatter = new Intl.DateTimeFormat("en", {
+  dateStyle: "medium",
+  timeStyle: "short",
+  timeZone: timezoneId,
+});
 
-test.use({ trace: "off", screenshot: "off", video: "off" });
+test.use({ trace: "off", screenshot: "off", video: "off", timezoneId });
 
 function seedAccount(email: string) {
   execFileSync("make", ["seed-account"], {
@@ -30,6 +36,15 @@ async function checkAccessibility(page: Page, screen: string) {
     })),
     `${screen} accessibility violations`,
   ).toEqual([]);
+}
+
+async function expectLocalTimes(times: Locator, count: number) {
+  await expect(times).toHaveCount(count);
+  for (const time of await times.all()) {
+    const dateTime = await time.getAttribute("datetime");
+    if (!dateTime) throw new Error("Missing timestamp");
+    await expect(time).toHaveText(dateTimeFormatter.format(new Date(dateTime)));
+  }
 }
 
 test("manages profile and sessions, then reveals and copies a purchased key", async ({
@@ -74,6 +89,15 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
     ).toBeVisible();
     const revokeOther = page.getByRole("button", { name: /^Revoke session/ });
     await expect(revokeOther).toHaveCount(1);
+    await expectLocalTimes(page.locator("main time"), 4);
+    const otherSession = page
+      .getByRole("listitem")
+      .filter({ has: revokeOther });
+    const device = await otherSession.getByRole("heading").innerText();
+    const started = await otherSession.locator("time").first().innerText();
+    await expect(revokeOther).toHaveAccessibleName(
+      `Revoke session for ${device} started ${started}`,
+    );
 
     const sessionsResponse = await page.request.get(
       "/api/auth/account-sessions",
@@ -105,6 +129,7 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
   for (const status of ["Placed", "Fulfilled", "Cancelled"]) {
     await expect(page.getByText(status, { exact: true })).toBeVisible();
   }
+  await expectLocalTimes(page.locator("main time"), 3);
   await checkAccessibility(page, "Orders");
 
   const fulfilled = page.getByRole("listitem").filter({ hasText: "Fulfilled" });
@@ -112,6 +137,7 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
   await expect(
     page.getByRole("heading", { name: "Order details", exact: true }),
   ).toBeVisible();
+  await expectLocalTimes(page.locator("main time"), 1);
   const orderPath = new URL(page.url()).pathname;
   const detailResponse = await page.request.get(orderPath);
   expect(fixtureKey.test(await detailResponse.text())).toBe(false);
@@ -164,6 +190,7 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
   await expect(
     page.getByRole("heading", { name: "My keys", exact: true }),
   ).toBeVisible();
+  await expectLocalTimes(page.locator("main time"), 2);
   await checkAccessibility(page, "My keys");
   const orderLinks = page.getByRole("link", { name: /^View key in order/ });
   await expect(orderLinks).toHaveCount(2);

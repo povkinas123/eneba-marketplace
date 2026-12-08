@@ -201,6 +201,8 @@ Better Auth schedules the verification and reset templates in Next.js. The inter
 
 The protected account layout provides Profile, Sessions, Orders, and My keys. Better Auth saves the shopper's display name and manages the session list and revocation. The browser receives session IDs and display metadata. Next.js uses its authenticated server API client for orders and purchased keys.
 
+Session, order, and purchased-key timestamps display in the browser's time zone. The shared `LocalDateTime` component renders a labeled UTC value in the initial HTML and localizes it after hydration. The `time` element retains the original timestamp in its `datetime` attribute. Homepage release dates represent calendar days and display the same date across time zones.
+
 Go resolves the profile from the JWT subject and scopes reads and reveals through the checkout attempt's profile ID. A missing or foreign order returns the same 404. Order details use product, seller, quantity, and price snapshots recorded with the purchase. My keys lists sold inventory assigned to fulfilled orders.
 
 | Transition | Where it happens |
