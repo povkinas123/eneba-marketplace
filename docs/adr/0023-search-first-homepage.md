@@ -10,7 +10,7 @@ Shoppers need a direct path to a known title and a quick way to start browsing. 
 
 ## Decision
 
-Give the homepage a fixed introduction with the shared search interaction and filtered catalog links. Place enabled bestseller sections directly below it. Render the remaining enabled sections in their database order. Retain the block registry, independent loading and error boundaries, and caching policy from decision 0011.
+Give the homepage a fixed introduction with the shared search interaction and filtered catalog links. Place enabled bestseller sections directly below it. When a bestseller section has no ranked products, show up to four available catalog games under Explore games. Render the remaining enabled sections in their database order. Retain the block registry, independent loading and error boundaries, and caching policy from decision 0011.
 
 ## Alternatives
 

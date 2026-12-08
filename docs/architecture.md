@@ -72,7 +72,9 @@ The homepage places the storefront search in its opening section alongside links
 
 `GET /v1/home` reads enabled rows from `home.home_blocks` in database position order. The web homepage puts the enabled bestseller shelf directly below the opening section and keeps the remaining blocks in the returned order. Each known block fetches its own typed payload directly from Go and can stream independently. Next revalidates successful payloads after 60 seconds and tags them as `home:block:<id>`. Huma's layout schema keeps the type open so an older web deployment can skip an unknown type. [Search-first homepage ADR](adr/0023-search-first-homepage.md)
 
-A provider failure returns a sanitized `503` and logs the block type on Go. If web cannot fetch a payload, that section shows an unavailable state while its siblings render. A payload `404` hides a block that was disabled since the layout was read. A successful empty payload keeps the enabled section visible with an empty state.
+A provider failure returns a sanitized `503` and logs the block type on Go. If web cannot fetch a payload, that section shows an unavailable state while its siblings render. A payload `404` hides a block that was disabled since the layout was read. Enabled sections can show an empty state when their payload has no items.
+
+An empty bestseller payload prompts the homepage to fetch up to four available games from the catalog for an Explore games shelf. Ranked products use the configured bestseller title when sales data is available.
 
 `GET /v1/home` returns the following initial layout.
 

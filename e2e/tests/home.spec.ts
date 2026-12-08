@@ -167,6 +167,9 @@ for (const viewport of [
     await expect(
       page.locator("main [data-home-block-state='ready']"),
     ).toHaveCount(layoutTypes.length);
+    await expect(
+      page.locator("[data-home-block='bestsellers'] article").first(),
+    ).toBeVisible();
     const banner = page.locator("[data-home-block='hero_banner'] img").first();
     await expect(banner).toBeVisible();
     await expect
