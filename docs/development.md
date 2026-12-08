@@ -117,7 +117,7 @@ The local startup and fixture commands share the ignored `.env.orders.local` enc
 
 ### Checkout and Stripe
 
-The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and choose Pay with test payment. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
+The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and select the payment button marked **(test)**. The button shows the current order total. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
 
 For real Stripe sandbox testing, export `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from your ignored local configuration. Use a separate Compose project and database from the fake flow. The helper starts the optional Stripe CLI listener and obtains the signing secret for Go.
 
