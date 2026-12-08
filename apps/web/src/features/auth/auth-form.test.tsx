@@ -56,7 +56,9 @@ it.each([
     });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect((await screen.findByRole("status")).textContent).toBe(message);
+    expect((await screen.findByText(message)).getAttribute("role")).toBe(
+      "status",
+    );
     expect(signUp).toHaveBeenCalledWith({ name, email, password, callbackURL });
     expect(
       screen
