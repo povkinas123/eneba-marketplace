@@ -189,6 +189,22 @@ Sign-out and reset revoke the relevant database sessions. A Go JWT minted before
 
 Better Auth schedules the verification and reset templates in Next.js. The internal order-delivered route verifies HMAC and timestamp, renders the order template, and returns delivery acceptance or failure to its Go caller. Mailpit captures local SMTP delivery. Resend uses the order event key to deduplicate retries during its 24-hour window. The five-minute signature window limits replay. Mailpit can capture repeated deliveries within that window. [Email ADR](adr/0017-transactional-email.md)
 
+## Account and orders
+
+The protected account layout provides Profile, Sessions, Orders, and My keys. Better Auth saves the shopper's display name and manages the session list and revocation. The browser receives session IDs and display metadata. Next.js uses its authenticated server API client for orders and purchased keys.
+
+Go resolves the profile from the JWT subject and scopes reads and reveals through the checkout attempt's profile ID. A missing or foreign order returns the same 404. Order details use product, seller, quantity, and price snapshots recorded with the purchase. My keys lists sold inventory assigned to fulfilled orders.
+
+| Transition | Where it happens |
+| --- | --- |
+| Create → `placed` | The default on the order insert used by the future checkout flow. |
+| `placed` → `fulfilled` | The orders feature's `MarkFulfilled` operation after every order line has its purchased quantity in sold keys. |
+| `placed` → `cancelled` | The orders feature's `CancelPlaced` operation after the caller releases reservations and confirms no sold keys are attached. |
+
+Fulfilled and cancelled orders are terminal. The future checkout caller wraps each transition and the corresponding inventory updates in one transaction. The internal order-delivered email route can be called after fulfillment commits.
+
+`KeyReveal` sends the key ID to the `revealKey` Server Action when the shopper chooses Reveal key. Go checks the owner and order state, decrypts the sold key, and commits a metadata-only audit entry before returning the code. Each successful request records a new event. Key values are kept in component state while displayed and copied on the shopper's explicit request. [Orders ADR](adr/0018-owner-scoped-orders-and-key-reveal.md)
+
 ## Health request paths
 
 | Caller | Path |
