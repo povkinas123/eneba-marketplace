@@ -33,6 +33,9 @@ func TestSeedIdempotency(t *testing.T) {
 	applySeed(t, ctx, pool, data)
 	assertSeedCounts(t, ctx, pool)
 	assertPrices(t, ctx, pool, []int64{800, 900, 1000, 1200})
+	if _, err := pool.Exec(ctx, "UPDATE home.home_blocks SET active = false WHERE slug = 'deals'"); err != nil {
+		t.Fatalf("disable deals before reseeding: %v", err)
+	}
 
 	// Keep an active reservation in the seed's own inventory across subsequent runs.
 	if _, err := pool.Exec(ctx, `
@@ -161,6 +164,7 @@ func assertSeedCounts(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	for table, want := range map[string]int{
 		"catalog.products": 2, "catalog.sellers": 4, "catalog.offers": 7, "catalog.keys": 21,
 		"home.sections": 2, "home.section_products": 3, "home.banners": 2,
+		"home.home_blocks": 5, "home.new_releases": 1,
 	} {
 		var got int
 		if err := pool.QueryRow(ctx, "SELECT count(*) FROM "+table).Scan(&got); err != nil || got != want {
@@ -175,6 +179,7 @@ func seededRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool) map[strin
 	for _, table := range []string{
 		"catalog.products", "catalog.sellers", "catalog.offers", "catalog.keys",
 		"home.sections", "home.section_products", "home.banners",
+		"home.home_blocks", "home.new_releases",
 	} {
 		var rows string
 		err := pool.QueryRow(ctx, "SELECT jsonb_agg(to_jsonb(row) ORDER BY to_jsonb(row))::text FROM "+table+" AS row").Scan(&rows)

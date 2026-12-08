@@ -111,6 +111,8 @@ jobs:
       - name: Wait for healthy Compose services
         id: compose
         run: docker compose up --no-build --wait --wait-timeout 120
+      - name: Seed the browser test database
+        run: make seed
       - name: Run browser and accessibility tests
         run: make smoke
       - name: Print Compose logs

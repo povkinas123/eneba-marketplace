@@ -14,3 +14,4 @@ Use the [ADR template](template.md) for the next durable decision. Add the next 
 | 0008 | [Generated theme and accessibility checks](0008-generated-theme-and-accessibility-checks.md) | Accepted | 2026-12-08 | — |
 | 0009 | [PostgreSQL storage and migrations](0009-postgresql-storage-and-migrations.md) | Accepted | 2026-12-08 | — |
 | 0010 | [Local catalog snapshot and seed](0010-local-catalog-snapshot.md) | Proposed | 2026-12-08 | — |
+| 0011 | [Server-driven homepage blocks](0011-server-driven-homepage.md) | Proposed | 2026-12-08 | — |

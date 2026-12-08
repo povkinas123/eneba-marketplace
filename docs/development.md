@@ -22,7 +22,7 @@ docker compose ps
 make logs
 ```
 
-`make up` builds both application images, starts PostgreSQL, runs the one-shot Goose migration service, and waits for both HTTP health checks. Open the local web app and click **Recheck from browser** to exercise the proxy. The browser sees `/api/v1/healthz` on that origin. To check Go directly from its container, run `docker compose exec -T api wget -qO- http://127.0.0.1:8080/v1/healthz`. Use `make down` to stop the stack and retain the database volume. [Local web app](http://127.0.0.1:3000)
+`make up` builds both application images, starts PostgreSQL, runs the one-shot Goose migration service, and waits for both HTTP health checks. Run `make seed` to populate the homepage. Open `/health` and click **Recheck from browser** to exercise the same-origin `/api/v1/healthz` proxy. To check Go directly from its container, run `docker compose exec -T api wget -qO- http://127.0.0.1:8080/v1/healthz`. Use `make down` to stop the stack and retain the database volume. [Local web app](http://127.0.0.1:3000)
 
 | Variable | Local default | Compose value | Purpose |
 | --- | --- | --- | --- |
@@ -51,7 +51,7 @@ When using your own `DATABASE_URL`, provision the three extensions on that datab
 
 ### Catalog snapshot
 
-`make seed` loads the committed versioned EUR catalog into migrated local PostgreSQL. It accepts a loopback address, localhost, or a Unix socket. Repeat seeding to apply data changes while retaining catalog IDs and existing inventory reservations. The snapshot contains synthetic products, and the seed adds synthetic seller offers and non-redeemable inventory. To use a different local file, run the Go command with `--snapshot PATH`.
+`make seed` loads the committed versioned EUR catalog into migrated local PostgreSQL. It accepts a loopback address, localhost, or a Unix socket. Repeat seeding to apply data changes while retaining catalog IDs, existing inventory reservations, and the homepage layout. The seed retains snapshot MSRP and adds synthetic release dates for demo games. Bestsellers displays an empty state until orders qualify for the next refresh. To use a different local file, run the Go command with `--snapshot PATH`.
 
 Regenerate the deterministic synthetic snapshot from the repository root.
 
@@ -80,15 +80,22 @@ make check
 
 This runs lint, typecheck, web and Go unit tests, component unit and contrast tests, production builds, the static Storybook build, the generated-file drift check, and documentation checks. See the [complete Make and Moon command table](../AGENTS.md#commands) to run a subset.
 
-Run `make test-integration` with Docker running for the Go container suite, including the migration round trip. Testcontainers verifies the catalog store against migrated PostgreSQL and builds the production API image to check its health endpoint over HTTP with a database attached. The browser suite runs in local Chromium against the production Compose stack. After installing workspace dependencies, install the Playwright browser once and then run the tests.
+Run `make test-integration` with Docker running for the Go container suite, including the migration round trip. Testcontainers verifies catalog and homepage queries against migrated PostgreSQL and builds the production API image to check its health endpoint over HTTP with a database attached.
+
+### Homepage smoke tests
+
+Run Chromium against a freshly migrated, seeded Compose stack dedicated to testing. For a second stack, use the same `COMPOSE_PROJECT_NAME`, `POSTGRES_PORT`, and `WEB_PORT` when starting it, seeding it, and running tests. Set `PLAYWRIGHT_BASE_URL` to its web origin.
 
 ```sh
 pnpm --filter @eneba/e2e exec playwright install chromium
 make up
+make seed
 make smoke
 ```
 
-The browser tests verify that the server status renders with JavaScript disabled, the button calls the same-origin proxy and renders its response, and the proxy responds appropriately to an unknown path and unsupported write. A separate axe test checks for automatically detectable WCAG A and AA violations on the home page. [Test strategy ADR](adr/0005-layered-tests.md)
+The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Axe checks the resolved homepage at desktop and mobile widths. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+
+### Feature boundaries and generated files
 
 To verify web import boundaries, run these probes from `apps/web`. Each ESLint invocation should exit with a `boundaries/dependencies` error.
 
@@ -111,7 +118,7 @@ Run `make docs` to check Markdown lint, formatting, repository links, and the AD
 
 ## Shared components
 
-Run Storybook from the repository root and use its theme toolbar to inspect the same component in light and dark. Open the local web app to verify that its root layout renders Header and Footer and that the home page renders the example ProductCard. [Storybook](http://127.0.0.1:6006) · [Local web app](http://127.0.0.1:3000)
+Run Storybook from the repository root and use its theme toolbar to inspect the same component in light and dark. Open the seeded local web app to verify that its root layout renders Header and Footer and that Deals and New Releases render ProductCard. [Storybook](http://127.0.0.1:6006) · [Local web app](http://127.0.0.1:3000)
 
 ```sh
 moon run components:storybook

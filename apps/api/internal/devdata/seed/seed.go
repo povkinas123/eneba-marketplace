@@ -52,6 +52,11 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot) erro
 		if err := upsertOffers(ctx, tx, data, products); err != nil {
 			return err
 		}
+		if data.Source == snapshot.Synthetic {
+			if err := seedSyntheticReleases(ctx, tx, data.Products, products); err != nil {
+				return fmt.Errorf("seed synthetic release dates: %w", err)
+			}
+		}
 
 		for position, block := range data.HomeBlocks {
 			if err := upsertHomeBlock(ctx, tx, block, position+1, products); err != nil {
@@ -117,7 +122,7 @@ func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, produc
 		if lowest, present := lowestPrices[offer.ProductSlug]; !present || price < lowest {
 			lowestPrices[offer.ProductSlug] = price
 		}
-		if err := upsertOffer(ctx, tx, products[offer.ProductSlug], sellers[offer.SellerSlug], price, offer.ProductSlug+"/"+offer.SellerSlug); err != nil {
+		if err := upsertOffer(ctx, tx, products[offer.ProductSlug], sellers[offer.SellerSlug], price, offer.MSRPCents, offer.ProductSlug+"/"+offer.SellerSlug); err != nil {
 			return fmt.Errorf("upsert offer for %q from %q: %w", offer.ProductSlug, offer.SellerSlug, err)
 		}
 	}
@@ -125,7 +130,7 @@ func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, produc
 		lowest := lowestPrices[product.Slug]
 		for _, demo := range demoSellers {
 			price := lowest + demo.margin
-			if err := upsertOffer(ctx, tx, products[product.Slug], sellers[demo.seller.Slug], price, product.Slug+"/"+demo.seller.Slug); err != nil {
+			if err := upsertOffer(ctx, tx, products[product.Slug], sellers[demo.seller.Slug], price, nil, product.Slug+"/"+demo.seller.Slug); err != nil {
 				return fmt.Errorf("upsert demo offer for %q from %q: %w", product.Slug, demo.seller.Slug, err)
 			}
 		}
@@ -146,15 +151,15 @@ func upsertSeller(ctx context.Context, tx pgx.Tx, seller snapshot.Seller) (uuid.
 	return id, nil
 }
 
-func upsertOffer(ctx context.Context, tx pgx.Tx, productID, sellerID uuid.UUID, price int64, inventoryIdentity string) error {
+func upsertOffer(ctx context.Context, tx pgx.Tx, productID, sellerID uuid.UUID, price int64, msrp *int64, inventoryIdentity string) error {
 	var offerID uuid.UUID
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO catalog.offers (product_id, seller_id, price_cents, active)
-		VALUES ($1, $2, $3, true)
+		INSERT INTO catalog.offers (product_id, seller_id, price_cents, msrp_cents, active)
+		VALUES ($1, $2, $3, $4, true)
 		ON CONFLICT (product_id, seller_id) DO UPDATE SET
-			price_cents = EXCLUDED.price_cents, active = EXCLUDED.active
+			price_cents = EXCLUDED.price_cents, msrp_cents = EXCLUDED.msrp_cents, active = EXCLUDED.active
 		RETURNING id
-	`, productID, sellerID, price).Scan(&offerID); err != nil {
+	`, productID, sellerID, price, msrp).Scan(&offerID); err != nil {
 		return err
 	}
 
@@ -170,6 +175,22 @@ func upsertOffer(ctx context.Context, tx pgx.Tx, productID, sellerID uuid.UUID, 
 		}
 	}
 	return nil
+}
+
+func seedSyntheticReleases(ctx context.Context, tx pgx.Tx, products []snapshot.Product, ids map[string]uuid.UUID) error {
+	games := make([]uuid.UUID, 0, len(products))
+	for _, product := range products {
+		if product.Kind == "game" {
+			games = append(games, ids[product.Slug])
+		}
+	}
+	_, err := tx.Exec(ctx, `
+		INSERT INTO home.new_releases (product_id, released_on)
+		SELECT product_id, current_date - (position::integer - 1) % 30
+		FROM unnest($1::uuid[]) WITH ORDINALITY AS games(product_id, position)
+		ON CONFLICT (product_id) DO NOTHING
+	`, games)
+	return err
 }
 
 func upsertHomeBlock(ctx context.Context, tx pgx.Tx, block snapshot.HomeBlock, position int, products map[string]uuid.UUID) error {

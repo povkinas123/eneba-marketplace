@@ -73,6 +73,9 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 		"orders.orders",
 		"orders.items",
 		"home.banners",
+		"home.bestseller_sales",
+		"home.home_blocks",
+		"home.new_releases",
 		"home.sections",
 		"home.section_products",
 	} {

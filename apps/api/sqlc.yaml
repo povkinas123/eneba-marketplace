@@ -14,20 +14,21 @@ sql:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID
 
+  - engine: postgresql
+    schema: internal/platform/migrations
+    queries: internal/features/home/queries
+    gen:
+      go:
+        package: homesql
+        out: internal/features/home/internal/homesql
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+
   # Enable each entry when its feature adds a query.
-  # - engine: postgresql
-  #   schema: internal/platform/migrations
-  #   queries: internal/features/home/queries
-  #   gen:
-  #     go:
-  #       package: homesql
-  #       out: internal/features/home/internal/homesql
-  #       sql_package: pgx/v5
-  #       omit_unused_structs: true
-  #       emit_pointers_for_null_types: true
-  #       overrides:
-  #         - db_type: uuid
-  #           go_type: github.com/google/uuid.UUID
 
   # - engine: postgresql
   #   schema: internal/platform/migrations
