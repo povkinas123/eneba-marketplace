@@ -1,20 +1,13 @@
 import { Price } from "@repo/components/price";
 import Link from "next/link";
 import { useState } from "react";
-import { FakePayment, StripePayment } from "./payment-form";
 import { checkoutCompletePath } from "@/lib/checkout-paths";
+import { formatCheckoutPrice } from "./format-price";
+import { FakePayment, StripePayment } from "./payment-form";
 import type { CheckoutReview } from "./types";
 
-const euro = new Intl.NumberFormat("en-US", {
-  style: "currency",
-  currency: "EUR",
-});
 const linkClass =
   "w-fit rounded-control font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-focus";
-
-function formatPrice(cents: number) {
-  return euro.format(cents / 100);
-}
 
 function CheckoutNotice({
   children,
@@ -47,9 +40,9 @@ export function CheckoutScreen({
   const [needsReview, onReviewChanged] = useState(false);
   if (!review) {
     return (
-      <CheckoutNotice href="/cart" label="Back to cart">
+      <p className="rounded-card border border-border bg-surface p-5">
         Checkout is temporarily unavailable. Try again from your cart.
-      </CheckoutNotice>
+      </p>
     );
   }
 
@@ -108,10 +101,10 @@ export function CheckoutScreen({
   );
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+    <div className="grid items-start gap-4 max-lg:has-[[data-checkout-pay-bar]]:pb-[calc(6rem+env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:gap-6">
       <section
         aria-labelledby="checkout-items-title"
-        className="grid gap-4 rounded-card border border-border bg-surface p-5"
+        className="grid min-w-0 gap-3 rounded-card border border-border bg-surface p-4 sm:p-6 lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1"
       >
         <h2 id="checkout-items-title" className="text-title font-bold">
           Order summary
@@ -134,29 +127,32 @@ export function CheckoutScreen({
                 </p>
               </div>
               <Price
-                amount={formatPrice(line.unit_price_cents * line.quantity)}
+                amount={formatCheckoutPrice(
+                  line.unit_price_cents * line.quantity,
+                )}
+                size="compact"
               />
             </li>
           ))}
         </ul>
         <div className="flex items-center justify-between gap-3 border-t border-border pt-4 font-semibold">
           <span>Total</span>
-          <Price amount={formatPrice(review.total_cents)} />
+          <Price amount={formatCheckoutPrice(review.total_cents)} />
         </div>
-        <Link href="/cart" className={linkClass}>
-          Back to cart
-        </Link>
+        <p className="text-caption text-muted">
+          Digital keys appear in your order after payment is confirmed.
+        </p>
       </section>
       <section
         aria-labelledby="payment-title"
-        className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-5"
+        className="grid min-w-0 gap-4 rounded-card border border-border bg-surface p-4 sm:p-6 lg:col-start-1 lg:row-start-1"
       >
         <h2 id="payment-title" className="text-title font-bold">
           Payment
         </h2>
         {needsReview && (
           <p role="alert" className="text-danger">
-            Your checkout changed. Review the current total and try again.
+            Your checkout changed. Review the updated total before paying again.
           </p>
         )}
         {review.provider === "fake" ? (

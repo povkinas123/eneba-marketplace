@@ -60,7 +60,7 @@ const review: CheckoutReview = {
 function pay() {
   render(<StripePayment review={review} publishableKey="pk_test_example" />);
   fireEvent.click(screen.getByRole("button", { name: "Load test card form" }));
-  fireEvent.click(screen.getByRole("button", { name: "Pay now" }));
+  fireEvent.click(screen.getByRole("button", { name: "Pay €5.00" }));
 }
 
 describe("deferred card checkout", () => {

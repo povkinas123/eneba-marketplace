@@ -63,3 +63,11 @@ The package keeps the purple and yellow palette, strong price and action hierarc
 | Deep canvas, card surfaces, raised offer, and high-contrast type | `background`, `surface`, `surface-raised`, `foreground`, `muted`, `border`, and `control` provide semantic pairs in both modes. |
 | Yellow action, mint promotional detail, and price signals | `primary`, `primary-hover`, `primary-active`, and `primary-foreground` style purchase actions. `accent`, `accent-foreground`, `success`, `discount`, and `danger` give status treatments their own roles. A dedicated `focus` token makes keyboard position visible. |
 | Type scale, spacing, corners, and depth | Caption, body, label, title, and display roles carry the type hierarchy. Standard spacing increments and a named gutter replace individual site measurements. Control, card, and pill radii and card and overlay shadows define reusable values. |
+
+## Checkout
+
+On desktop, payment sits beside a sticky order summary. On mobile, the summary
+appears first and a bottom bar keeps the total and payment button visible. The
+button includes the current EUR total in both layouts. The order summary lists
+each item, seller, quantity, and line total, and explains when digital keys
+become available.
