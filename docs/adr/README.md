@@ -23,4 +23,5 @@ Use the [ADR template](template.md) for the next durable decision. Add the next 
 | 0017 | [Transactional email from Next.js](0017-transactional-email.md) | Proposed | 2026-12-08 | — |
 | 0018 | [Owner-scoped orders and audited key reveal](0018-owner-scoped-orders-and-key-reveal.md) | Proposed | 2026-12-08 | — |
 | 0019 | [Stripe checkout and digital fulfillment](0019-stripe-checkout-and-digital-fulfillment.md) | Proposed | 2026-12-08 | — |
-| 0020 | [Free-tier deployment with green-CI release gates](0020-free-tier-deployment.md) | Proposed | 2026-12-08 | — |
+| 0020 | [Free-tier deployment with green-CI release gates](0020-free-tier-deployment.md) | Proposed | 2026-12-08 | [0021](0021-vercel-api-hosting.md) |
+| 0021 | [Independent Vercel frontend and API projects](0021-vercel-api-hosting.md) | Proposed | 2026-12-09 | — |

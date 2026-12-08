@@ -5,6 +5,7 @@ import { useCart, type PricedCartLine } from "@/features/cart";
 import { formatCartPrice } from "@/features/cart/format";
 import type { ProductOffer } from "@/features/catalog/catalog-types";
 import { OfferList } from "@/features/catalog/offer-list";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type Selection = {
   offerId?: string;
@@ -35,6 +36,7 @@ function offerFeedback(offer: ProductOffer, current: PricedCartLine) {
 export function ProductOfferActions({ offers }: { offers: ProductOffer[] }) {
   const [selection, setSelection] = useState<Selection | null>(null);
   const { addToCart, pending } = useCart();
+  const hydrated = useHydrated();
 
   async function chooseOffer(offer: ProductOffer) {
     const result = await addToCart({
@@ -61,7 +63,7 @@ export function ProductOfferActions({ offers }: { offers: ProductOffer[] }) {
     <OfferList
       offers={offers}
       selectedOfferId={selection?.offerId}
-      pending={pending}
+      pending={!hydrated || pending}
       status={selection?.message}
       onChooseOffer={(offer) => {
         void chooseOffer(offer);

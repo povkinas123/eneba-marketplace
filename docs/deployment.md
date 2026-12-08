@@ -1,44 +1,110 @@
 # Deploy the sandbox demo
 
-Vercel Hobby serves the public Next.js site. Render Free runs the Go Docker service, and Neon Free stores the catalog, accounts, and orders. Use this setup for a personal, non-commercial demo with synthetic inventory and Stripe sandbox payments. [Vercel Hobby terms](https://vercel.com/legal/terms) · [Render Free](https://render.com/docs/free) · [Neon Free](https://neon.com/pricing)
+Two Vercel Hobby projects serve the demo. `eneba-marketplace` serves Next.js and `eneba-api` runs the Go HTTP server in a container. Neon Free stores the catalog, accounts, orders, and durable checkout work. This setup is for a personal, non-commercial demo with synthetic inventory and Stripe sandbox payments. [Vercel Hobby](https://vercel.com/docs/plans/hobby) · [Neon Free](https://neon.com/pricing) · [ADR 0021](adr/0021-vercel-api-hosting.md)
 
-## Release automation
+## Provision the projects
 
-After a successful push run of `CI` on `main`, the production workflow confirms that the passing revision is still the branch head. It sends that revision to the Render deploy hook, waits for `/healthz` to report the new API instance and revision, then requests the same revision from Vercel. When the canonical site reports the matching deployment and revision at `/api/healthz`, the workflow runs the dedicated read-only Playwright `@smoke` suite. Releases are serialized through smoke.
-
-The preview workflow looks up the current head of an open, same-repository PR targeting `main` after green PR CI. It requests a Vercel preview from that head and posts its URL to the PR. The first preview builds. Following builds can reuse the previous preview when Vercel skips a docs-only change with a known comparison revision. Catalog previews use anonymous reads from the Render API. Sign-in, accounts, carts, checkout, and email are available on the canonical site. [Production workflow](../.github/workflows/deploy.api.yml) · [Vercel configuration](../apps/web/vercel.json) · [ADR 0020](adr/0020-free-tier-deployment.md)
-
-## Manual setup checklist
-
-1. **Neon.** Create a dedicated Free demo database. Keep TLS settings from the Connect dialog. Use the pooled connection for the runtime `DATABASE_URL` on both hosts and the direct connection for `DATABASE_DIRECT_URL`. Goose uses session advisory locks, which require a direct connection. Run the checked-in initialization SQL in the Neon SQL Editor to enable `pg_trgm`, `unaccent`, and `citext` in the demo database. [Initialization SQL](../infra/postgres/init.sql) · [Neon pooling](https://neon.com/docs/connect/connection-pooling)
-2. **Vercel.** Wait for the deployment branch to merge and the resulting `main` CI run to pass. In a personal Hobby account linked to the repository owner's GitHub account, connect the repository and select the Next.js preset. Set Root Directory to `apps/web`, include source files outside the root, and expose system environment variables. Keep `main` as the production branch. Set `SITE_ORIGIN` to the canonical production HTTPS origin and allow public requests to that production alias for browser smoke tests, Go's JWKS lookup, and the signed email callback. Preview protection can remain enabled. Production app settings go in the Production scope only. The Preview scope needs the public Render origin as `API_ORIGIN`. The project configuration supplies the install, build, and ignored build commands. [Vercel monorepos](https://vercel.com/docs/monorepos) · [Vercel private repository access](https://vercel.com/docs/git#deploying-private-git-repositories)
-3. **Render.** Import the Blueprint from green `main` and choose the Free Docker instance. Set the supplied database and secret settings in the dashboard. Use the canonical Vercel HTTPS origin for `SITE_ORIGIN` and `WEB_INTERNAL_ORIGIN`. Create stable, separate secrets for `ORDER_KEYS_SECRET` and `EMAIL_HMAC_SECRET`. The key encryption secret uses the existing base64 encoding of a 32-byte key. Disable service Auto-Deploy and Blueprint Auto Sync. The initial provisioning deploy runs Goose before binding the port. Confirm the green commit at the service's `/healthz`. Once you have the Render origin, use it for the server-only `API_ORIGIN` in both Vercel scopes. [Blueprint](../render.yaml) · [Render Blueprint sync](https://render.com/docs/infrastructure-as-code#disabling-automatic-sync)
-4. **Seed.** From the green checkout on a trusted local machine, load `DATABASE_DIRECT_URL` and the same `ORDER_KEYS_SECRET` used on Render into the shell from your secret store. Run `make seed-production` after Goose completes. It loads the committed synthetic catalog into an empty demo database and refuses to overwrite an existing catalog. Clear the shell secrets afterward. [Seed decision](adr/0010-local-catalog-snapshot.md)
-5. **Stripe.** In your sandbox's Workbench, create an HTTPS snapshot event destination for the Render service at `/v1/webhooks/stripe`. Subscribe to `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.canceled`. Set `PAYMENT_PROVIDER` to `stripe` on Render, add the sandbox `STRIPE_SECRET_KEY` and the Workbench destination's `STRIPE_WEBHOOK_SECRET`, and set the matching sandbox `STRIPE_PUBLISHABLE_KEY` in Vercel Production. Use Render's **Save only** option to apply the updates with the next gated release. [Stripe webhooks](https://docs.stripe.com/webhooks) · [Render environment settings](https://render.com/docs/configure-environment-variables)
-6. **Resend and auth.** Verify an owned sending domain with its DNS records, create a domain-scoped sending key, and turn off click and open tracking for transactional email. Add the verified sender and key in Vercel Production and set `EMAIL_PROVIDER` to `resend`. Set a stable `BETTER_AUTH_SECRET` of at least 32 characters and the matching `EMAIL_HMAC_SECRET` from Render. Use Vercel's ingress-overwritten `x-vercel-forwarded-for` for `AUTH_CLIENT_IP_HEADER`. For optional GitHub OAuth use an app registered to the canonical production origin with callback path `/api/auth/callback/github`. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction) · [Vercel request headers](https://vercel.com/docs/headers/request-headers)
-7. **GitHub.** In **Settings → Secrets and variables → Actions**, add the secrets and variables below. Copy the Render hook from the service settings and create a Vercel token scoped to the project's account or team. Keep repository write access limited to trusted collaborators because this private repository uses repository-scoped secrets. Set `DEPLOY_PRODUCTION_ENABLED` to `true` after provisioning. Rerun CI for current `main` and check the production release summary and smoke result. Once production is ready, set `DEPLOY_PREVIEWS_ENABLED` to `true` and open a trusted PR to verify the preview link. Set `KEEP_WARM_ENABLED` to `true` to enable the weekday demo window. [GitHub environments and plan limits](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [Vercel first deployment](https://vercel.com/docs/deployments/environments#first-deployment)
-8. **Verify delivery.** On the canonical site, register and verify a shopper, buy a synthetic key with a Stripe test card, open the protected order, and reveal the key. Check that Workbench shows successful webhook delivery and that the Resend email links to the order. The post-release browser tests use anonymous reads, so this one-time operator check covers provider credentials and delivery. [Stripe test cards](https://docs.stripe.com/testing)
+1. **Keep the old workflow disabled.** In GitHub **Settings → Secrets and variables → Actions**, leave `DEPLOY_PRODUCTION_ENABLED`, `DEPLOY_PREVIEWS_ENABLED`, and `KEEP_WARM_ENABLED` unset or set to `false`. Those workflows target the legacy Render deployment. GitHub CI still verifies the revision before release.
+2. **Configure the web project.** Keep `eneba-marketplace` in the repository owner's personal Vercel scope. Connect the GitHub repository, select the Next.js preset, set the Root Directory to `apps/web`, and include source outside that directory. Track `main` for Production and expose system environment variables. The [web project configuration](../apps/web/vercel.json) supplies the install and build commands. Allow public access to the canonical production origin for reviewers and the Go API's JWKS lookup. Preview protection can remain enabled.
+3. **Configure the API project.** In the same Vercel scope, link `eneba-api` to the same GitHub repository. Select the Container preset and set the Root Directory to `apps/api` so [Dockerfile.vercel](../apps/api/Dockerfile.vercel) builds with that directory as its context. Track `main`, expose system environment variables, and allow public requests to the production API origin so Stripe can reach the webhook. The [API project configuration](../apps/api/vercel.json) supplies the maintenance schedule. Both project configurations disable automatic Git deployments. [Vercel monorepos](https://vercel.com/docs/monorepos) · [Vercel Container runtime](https://vercel.com/kb/guide/docker)
+4. **Reuse the demo database.** Point both projects' runtime `DATABASE_URL` at the existing Neon TLS pooler. Reuse the production `ORDER_KEYS_SECRET` on the API. It is the base64-encoded 32-byte key used by the catalog seed. For a fresh Neon database, first run [the initialization SQL](../infra/postgres/init.sql) in the Neon SQL Editor to enable `pg_trgm`, `unaccent`, and `citext`. Preserve the existing catalog on a cutover. [Neon pooling](https://neon.com/docs/connect/connection-pooling)
+5. **Create the new Stripe endpoint.** In the existing sandbox's Workbench, create an HTTPS snapshot event destination at the new API origin's `/v1/webhooks/stripe`. Subscribe to `payment_intent.succeeded`, `payment_intent.payment_failed`, and `payment_intent.canceled`. Set `PAYMENT_PROVIDER=stripe` on the API. Use the existing sandbox API key and the signing secret for the new destination on the API. Keep the matching sandbox publishable key on the frontend. [Stripe webhooks](https://docs.stripe.com/webhooks)
+6. **Configure auth and optional email.** Keep `SITE_ORIGIN` on both projects and `WEB_INTERNAL_ORIGIN` on the API pointed at the canonical frontend HTTPS origin. Retain the frontend's Better Auth secret and set `AUTH_CLIENT_IP_HEADER=x-vercel-forwarded-for`. If you control a sending domain, verify its DNS records in Resend, create a domain-scoped sending key, disable click and open tracking, and set the email variables below. Otherwise use the [reviewer fallback](#reviewer-fallback-without-a-sending-domain). [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction) · [Vercel request headers](https://vercel.com/docs/headers/request-headers)
 
 ### Environment variable names
 
-| Service or scope | Names |
+Enter project secrets directly in the relevant Vercel environment settings. The entries below describe the current setup.
+
+| Service or scope | Names and values |
 | --- | --- |
-| Neon connection handoff | `DATABASE_URL`, `DATABASE_DIRECT_URL` |
-| Render runtime | `DATABASE_URL`, `DATABASE_DIRECT_URL`, `SITE_ORIGIN`, `WEB_INTERNAL_ORIGIN`, `EMAIL_HMAC_SECRET`, `ORDER_KEYS_SECRET`, `PAYMENT_PROVIDER`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` |
-| Render Blueprint and platform | `MIGRATE_ON_START`, `PORT`, `RENDER_GIT_COMMIT` |
-| Vercel Production | `API_ORIGIN`, `SITE_ORIGIN`, `DATABASE_URL`, `BETTER_AUTH_SECRET`, `AUTH_CLIENT_IP_HEADER`, `EMAIL_PROVIDER`, `EMAIL_FROM`, `RESEND_API_KEY`, `EMAIL_HMAC_SECRET`, `STRIPE_PUBLISHABLE_KEY` |
-| Vercel Production, optional GitHub sign-in | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
-| Vercel Preview | `API_ORIGIN` |
+| API Production | `PORT=8080`, `API_BACKGROUND_MODE=scheduled`, `CRON_SECRET` (random, at least 32 characters of visible ASCII without spaces), pooled `DATABASE_URL`, existing `ORDER_KEYS_SECRET`, `SITE_ORIGIN`, `WEB_INTERNAL_ORIGIN`, `PAYMENT_PROVIDER=stripe`, sandbox `STRIPE_SECRET_KEY`, new `STRIPE_WEBHOOK_SECRET` |
+| API Production, optional Resend | `EMAIL_HMAC_SECRET`, matching the frontend's value |
+| Frontend Production | Server-only `API_ORIGIN` set to the canonical API HTTPS origin, `SITE_ORIGIN`, pooled `DATABASE_URL`, `BETTER_AUTH_SECRET` (at least 32 characters), `AUTH_CLIENT_IP_HEADER=x-vercel-forwarded-for`, sandbox `STRIPE_PUBLISHABLE_KEY` |
+| Frontend Production, optional Resend | `EMAIL_PROVIDER=resend`, `EMAIL_FROM` set to the verified sender, `RESEND_API_KEY`, `EMAIL_HMAC_SECRET` matching the API |
+| Frontend Production, optional GitHub sign-in | `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for an app registered to the canonical frontend origin with callback path `/api/auth/callback/github` |
+| Frontend Preview | Server-only `API_ORIGIN` set to the canonical API HTTPS origin |
 | Vercel platform | `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_COMMIT_SHA`, `VERCEL_GIT_PREVIOUS_SHA`, `VERCEL_DEPLOYMENT_ID` |
-| GitHub Actions secrets | `RENDER_DEPLOY_HOOK_URL`, `VERCEL_TOKEN` |
-| GitHub Actions variables | `RENDER_API_ORIGIN`, `PRODUCTION_WEB_ORIGIN`, `VERCEL_TEAM_ID`, `VERCEL_PROJECT_ID`, `VERCEL_PROJECT_NAME`, `DEPLOY_PRODUCTION_ENABLED`, `DEPLOY_PREVIEWS_ENABLED`, `KEEP_WARM_ENABLED` |
-| GitHub Actions platform | `GITHUB_TOKEN`, `GITHUB_EVENT_PATH`, `GITHUB_OUTPUT`, `GITHUB_STEP_SUMMARY`, `GITHUB_REPOSITORY`, `GITHUB_REPOSITORY_ID` |
-| GitHub Actions workflow-provided | `GH_TOKEN`, `DEPLOY_SHA`, `RENDER_TRIGGERED_AT`, `VERCEL_DEPLOYMENT_ID`, `PLAYWRIGHT_BASE_URL` |
-| Local production seed command | `DATABASE_DIRECT_URL`, `ORDER_KEYS_SECRET` |
+| Trusted migration and seed machine | Direct `DATABASE_DIRECT_URL`. Seeding also uses `ORDER_KEYS_SECRET` from the API's secret store. |
+
+Keep `MIGRATE_ON_START` unset on Vercel. Keep the direct database connection on the trusted operator machine. Production-only settings belong in the Production scope. Catalog previews use anonymous reads from the API and keep sign-in, cart, and checkout on the canonical storefront.
+
+## Release from green main
+
+1. Fetch `origin/main` and check its full commit SHA. In GitHub Actions, confirm that the matching `main` push passed `CI` before releasing. If `main` advances, check CI for the new SHA before continuing.
+2. From a trusted local checkout at the passing commit, load `DATABASE_DIRECT_URL` into the process environment from the secret store. Run the migration command from the repo root. Goose uses the direct connection to hold its session advisory lock. Run migrations once as an operator step so container cold starts can open the pool and serve requests. If the demo database is empty, load the API's `ORDER_KEYS_SECRET` into the same environment and run `make seed-production`. The seed refuses to overwrite an existing catalog. Clear the shell secrets afterward. [Seed decision](adr/0010-local-catalog-snapshot.md)
+
+   ```sh
+   proto run go -- -C apps/api run ./cmd/api migrate up
+   ```
+
+3. Deploy the API from the verified Git SHA in Production. Confirm the canonical API's `/healthz` reports `status: "ok"` and the full `sha`. Confirm Vercel Schedules lists an enabled `maintenance` schedule for this deployment. Inspect a run for a `204` response on `POST /internal/maintenance`. Vercel sends the deployment's `CRON_SECRET` in the authorization header. A POST without that header should return `401`. [Handling scheduled runs](https://vercel.com/docs/schedules/handle-runs)
+4. Confirm the frontend's Production and Preview `API_ORIGIN` settings point to the new API. Deploy the frontend from the same Git SHA in Production. Confirm the canonical storefront's `/api/healthz` reports `status: "ok"`, the same full `sha`, and the frontend deployment ID.
+5. Run the anonymous smoke suite against the canonical storefront. If the checkout has no Playwright browser yet, install Chromium with `proto run pnpm -- --filter @eneba/e2e exec playwright install chromium`. After smoke, repeat both revision checks.
+
+   ```sh
+   PLAYWRIGHT_BASE_URL=https://YOUR-FRONTEND-ALIAS.vercel.app \
+     proto run pnpm -- --filter @eneba/e2e exec playwright test tests/production.spec.ts --grep @smoke
+   ```
+
+6. After anonymous smoke passes, disable the old Render Workbench destination. [Verify checkout and key reveal](#verify-checkout-and-key-reveal) with a new test payment. Both endpoints share the Neon event table, so only the new destination should receive this payment's events. After verification, suspend the old service so its workers stop claiming work from Neon. Preserve the old configuration and re-enable its destination if you roll back to Render.
+
+### Create an exact Git-backed Vercel deployment
+
+Run `vercel login` to authenticate the CLI. Set the shell variables `vercel_scope` and `vercel_team_id` from your personal Vercel scope. Set `github_repo_id` to the numeric repository ID, and `release_sha` to the full green `main` SHA. Set `project_name` and `project_id` for the one project you are releasing. The request makes Vercel build the connected repository at that revision, with the selected project's environment settings. Run it for the API, verify the API, then repeat for the storefront.
+
+```sh
+deployment_request=$(python3 - "$project_name" "$project_id" "$github_repo_id" "$release_sha" <<'PY'
+import json
+import sys
+
+name, project, repo_id, sha = sys.argv[1:]
+print(json.dumps({
+    "name": name,
+    "project": project,
+    "target": "production",
+    "gitSource": {"type": "github", "repoId": int(repo_id), "ref": "main", "sha": sha},
+}))
+PY
+)
+printf '%s\n' "$deployment_request" |
+  vercel api "/v13/deployments?teamId=${vercel_team_id}&forceNew=1" \
+    --scope "$vercel_scope" -X POST --input -
+```
+
+Record the returned deployment ID and check the deployment dashboard until it serves the production alias. If Vercel requires initial project settings for a project's first deployment, use **Deployments → Create Deployment** in that project and enter the full green SHA, with the linked project settings and Production target. Build readiness alone does not confirm that an alias serves the release. Use the health checks above. [Vercel CLI API](https://vercel.com/docs/cli/api) · [Create a deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment) · [Dashboard deployment from a Git reference](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference)
+
+## Reviewer fallback without a sending domain
+
+Keep `EMAIL_PROVIDER`, `EMAIL_FROM`, and `RESEND_API_KEY` unset. Leave the API's `EMAIL_HMAC_SECRET` unset to skip email dispatch while retaining order notification jobs. Resend's test sender can only reach the email address on the Resend account. [Resend testing-domain restriction](https://resend.com/docs/knowledge-base/403-error-resend-dev-domain)
+
+After the storefront is live, create a normal account named **Demo Reviewer** with a unique, non-deliverable demo email address, such as a unique local part at `marketplace.example.invalid`. Use a new password and share it with reviewers privately from your secret store. Let the storefront create the account before an operator marks that synthetic account as verified in the target Neon database. In the Neon SQL Editor, replace the example email in the query with the exact address entered during signup.
+
+```sql
+UPDATE auth."user" AS u
+SET "emailVerified" = true, "updatedAt" = CURRENT_TIMESTAMP
+WHERE u.email = 'reviewer-unique@marketplace.example.invalid'
+  AND u.name = 'Demo Reviewer'
+  AND NOT u."emailVerified"
+  AND EXISTS (
+    SELECT 1
+    FROM auth."account" AS a
+    WHERE a."userId" = u.id
+      AND a."accountId" = u.id::text
+      AND a."providerId" = 'credential'
+      AND a.password IS NOT NULL
+  )
+RETURNING u.email, u."emailVerified";
+```
+
+Confirm exactly one row changed, then sign in through the public storefront. This account can pay with a sandbox test card and reveal fulfilled demo keys. Self-service signup verification, verification resends, password resets by email, and order notifications remain unavailable. A shared reviewer account shares its cart and order history among its users.
+
+## Verify checkout and key reveal
+
+On the canonical storefront, sign in with a verified shopper or the dedicated reviewer account. Buy a synthetic key with a Stripe test card, open the protected order, and reveal the key. Check that the new Workbench destination shows successful webhook delivery. When Resend is configured, also verify that the order notification arrives and links to the order detail. Keep the demo key, password, checkout return URL, and authentication links out of logs and test artifacts. [Stripe test cards](https://docs.stripe.com/testing) · [Checkout reconciliation](architecture.md#checkout)
 
 ## Operate the demo
 
-- **Warm-up and quotas.** The opt-in GitHub schedule checks Render every ten minutes on weekdays from 08:00 to 16:00 UTC. Use the manual workflow to wake the API before a demo outside those hours. Render can sleep after fifteen idle minutes. A cold request can exceed the web app's fetch deadline, so retry once the warm-up check returns healthy. Sleeping stops the reservation and delivery workers. They resume on startup with the last persisted state. The cron is best effort. Check GitHub Actions minutes, Render instance hours, and Neon compute usage, since the workers query the database while the API is awake. [Render Free](https://render.com/docs/free) · [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
-- **Webhook and email recovery.** Wake the API and use Workbench's delivery history to resend a failed sandbox event. Committed event IDs are deduplicated. Check the order before repeating payment. If fulfillment has committed, the delivery outbox retries the signed callback separately. Check Vercel and Resend delivery status and repair the sender or HMAC configuration before checking the next retry. [Stripe retries](https://docs.stripe.com/webhooks#event-delivery-behaviors) · [Checkout reconciliation](architecture.md#checkout)
-- **Secrets.** Save changed Render runtime settings without deploying from the dashboard, update their scoped counterparts in Vercel or GitHub, and rerun green CI for the current commit. An HMAC rotation can defer email until both services use the new key. Keep `ORDER_KEYS_SECRET` stable unless you migrate existing ciphertext. Preserve Better Auth signing and encryption continuity when rotating its secret. Treat checkout return URLs, verification links, bearer tokens, and webhook signatures as credentials in logs and test artifacts.
-- **Rollback.** Pause automatic production releases and let the active release finish before intervening. Select a previously green revision compatible with the current database schema. Deploy that revision on Render and confirm its SHA, then promote the corresponding production Vercel deployment. Run the read-only smoke suite on the canonical origin. Leave the database migrated. Resume automatic releases after a fix passes CI.
+- **Maintenance.** The static Vercel Schedule is due every 15 minutes. Hobby adds a 15-minute jitter window, so about 30 minutes can elapse between successful dispatches even under normal conditions. Failed runs, missed runs, or a backlog can delay reconciliation further. Stripe webhooks still settle completed payments immediately. Expired checkout leases, email outbox dispatch when configured, and bestseller refresh run in bounded passes. Check the schedule's run history for failures. [Vercel Schedules limits](https://vercel.com/docs/schedules/limits)
+- **Webhook and email recovery.** Use Workbench delivery history to resend a failed sandbox event. Committed event IDs are deduplicated. Check the order before repeating payment. If fulfillment has committed, the delivery job is separate. Check Resend delivery status and repair the sender or HMAC configuration before checking a later maintenance run. [Stripe retries](https://docs.stripe.com/webhooks#event-delivery-behaviors)
+- **Secret rotation.** Update the scoped values and release the green commit again. Pass the same HMAC key to both projects when using Resend. A Vercel Schedule uses the `CRON_SECRET` from its active deployment. Keep `ORDER_KEYS_SECRET` stable while it encrypts inventory. Preserve Better Auth signing and encryption continuity when rotating its secret. [Vercel schedule secrets](https://vercel.com/docs/schedules/handle-runs#which-cron_secret-value-vercel-sends)
+- **Rollback.** Select previously green, paired deployments that can read the current database schema. Restore the API and frontend production deployments, confirm the frontend points at the chosen API, check which Stripe Workbench destination is active, and repeat the health and smoke checks. Keep the database migrated. To restore the original Render topology, consult the original green revision's runbook with `git show 88c51d8:docs/deployment.md` before using its Blueprint and legacy release workflows. [Legacy hosting decision](adr/0020-free-tier-deployment.md)

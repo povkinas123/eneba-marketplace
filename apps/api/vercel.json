@@ -1,0 +1,14 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "container",
+  "git": {
+    "deploymentEnabled": false
+  },
+  "schedules": {
+    "maintenance": {
+      "schedule": "*/15 * * * *",
+      "path": "/internal/maintenance",
+      "requestMethod": "POST"
+    }
+  }
+}

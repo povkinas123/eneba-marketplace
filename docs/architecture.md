@@ -4,9 +4,11 @@ The browser sends application requests to Next.js. The Next.js server renders pa
 
 ## Hosted deployment
 
-Vercel serves the canonical Next.js origin, Render serves Go over HTTPS, and both use Neon's TLS connection pooler. Browsers still use the same-origin Next.js application and proxy. Go reads Better Auth keys and sends signed email callbacks through the canonical web origin. Stripe Workbench posts signed sandbox events directly to Render.
+Independent Vercel Hobby projects serve Next.js and the Go API. Both runtimes use Neon's TLS connection pooler. Browsers use the same-origin Next.js app and proxy. Go reads Better Auth keys and can send signed email callbacks through the canonical storefront origin. Stripe Workbench posts signed sandbox events directly to the production API.
 
-The API runs Goose through the direct Neon connection before it serves requests. The Render `/healthz` and Vercel `/api/healthz` endpoints report the deployed revision without changing the versioned health contract. GitHub Actions verifies that Render and Vercel serve the passing `main` revision before production smoke. Catalog previews use the public read path and leave authentication and checkout to the canonical site. [Deployment runbook](deployment.md) · [ADR 0020](adr/0020-free-tier-deployment.md)
+An operator applies Goose migrations over the direct Neon connection before deploying. The API's `/healthz` and the storefront's `/api/healthz` report deployment revisions. After a `main` push passes CI, an operator releases the API and storefront at that revision, compares both production revisions, and runs browser smoke. Catalog previews use the public read path and leave authentication and checkout to the canonical site.
+
+In scheduled mode, the API uses authenticated Vercel Schedule requests to run due checkout reconciliation, optional email dispatch, and bestseller refresh. Stripe webhooks still settle completed payments as soon as the API receives them. Local Compose and the original Render topology retain persistent workers. [Deployment runbook](deployment.md) · [ADR 0021](adr/0021-vercel-api-hosting.md)
 
 ## Feature ownership
 

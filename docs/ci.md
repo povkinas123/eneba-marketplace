@@ -65,7 +65,7 @@ Keep `result` unique among workflows. It runs after its dependencies finish and 
 
 ## Hosted releases
 
-The successful push run on `main` supplies the exact revision to the production release workflow. The release checks the current branch head before starting, verifies both hosts in order, and runs read-only Playwright smoke on the canonical origin. Preview releases follow successful PR CI for trusted same-repository branches. The [deployment runbook](deployment.md) covers the provider settings and first release.
+Release only a revision whose `main` push passed CI. Use the authenticated Vercel CLI to deploy the same Git SHA to both projects. Verify the API first, then the storefront and its read-only Playwright smoke suite. Keep the Render production release, preview release, and warm-up workflow gates disabled for this topology. The [deployment runbook](deployment.md) covers project settings, the exact Git-backed deployment request, and rollback.
 
 ## Dependency updates
 

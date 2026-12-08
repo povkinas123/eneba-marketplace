@@ -130,7 +130,7 @@ Use a Stripe test card to pay in the Payment Element. Configure deployed ingress
 
 ## Hosted sandbox demo
 
-Follow the [deployment runbook](deployment.md) for dashboard setup, environment variable names, the one-off production catalog seed, and rollback. `make seed-production` is an explicit operator command for an empty Neon demo database. Use the direct connection and the same inventory encryption secret as Render.
+Follow the [deployment runbook](deployment.md) for the Vercel project settings, release, and rollback. Apply production migrations over the direct Neon connection before releasing. `make seed-production` is an explicit operator command for an empty demo database. Use the direct connection and the same inventory encryption secret as the hosted API.
 
 Run the dedicated anonymous smoke suite against any seeded stack by setting `PLAYWRIGHT_BASE_URL` to its web origin and running:
 
