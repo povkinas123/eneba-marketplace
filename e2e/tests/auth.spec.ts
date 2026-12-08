@@ -105,6 +105,11 @@ test.describe("transactional authentication", () => {
     await expect(
       page.getByText(/you’ll receive a verification link/),
     ).toBeVisible();
+    // The unverified sign-in below sends a second verification email.
+    const signupVerification = await mailText(
+      email,
+      "Verify your email address",
+    );
 
     await page.getByRole("link", { name: "Back to sign in" }).click();
     const unverified = await page.request.post("/api/auth/sign-in/email", {
@@ -114,7 +119,7 @@ test.describe("transactional authentication", () => {
     expect(unverified.status()).toBe(403);
     await followAuthLink(
       page,
-      await mailText(email, "Verify your email address"),
+      signupVerification,
       /^\/api\/auth\/verify-email$/,
     );
     await expect(
