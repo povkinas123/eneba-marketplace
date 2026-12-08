@@ -37,11 +37,16 @@ async function selectOffer(
   await expect(offer).toHaveAttribute("data-selected", "true");
   const feedback = page.getByRole("status").filter({ hasText: sellerName });
   await expect(feedback).toContainText(price);
-  await expect(feedback).toContainText(/cart is not available yet/i);
+  await expect(feedback).toContainText(/added .* to your cart/i);
   await expectBestOffer(page);
+  await page.getByRole("link", { name: "Cart 1 item" }).click();
+  await expect(page).toHaveURL(/\/cart$/);
+  const cartLine = page.locator(`[data-offer-id="${offerID ?? ""}"]`);
+  await expect(cartLine).toContainText(sellerName);
+  await expect(cartLine).toContainText(price);
 }
 
-test("the homepage product compares three sellers and selects the second offer", async ({
+test("the homepage product compares three sellers and adds the second offer", async ({
   page,
 }) => {
   await page.goto("/");
@@ -60,7 +65,7 @@ test("the homepage product compares three sellers and selects the second offer",
   await selectOffer(page, "demo-extra-a", "Demo Seller A", "€5.99");
 });
 
-test("typo search links to the product and selects the third offer", async ({
+test("typo search links to the product and adds the third offer", async ({
   page,
 }) => {
   await page.goto("/");
@@ -78,10 +83,6 @@ test("typo search links to the product and selects the third offer", async ({
     .click();
   await expectProduct(page);
   await selectOffer(page, "demo-extra-b", "Demo Seller B", "€6.99");
-  await page.reload();
-  await expect(
-    sellerOffers(page).locator('[data-selected="true"]'),
-  ).toHaveCount(0);
 });
 
 test("gallery supports keyboard selection and the page publishes product metadata", async ({

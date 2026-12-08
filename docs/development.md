@@ -146,7 +146,11 @@ make seed
 make smoke
 ```
 
-The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Search tests cover the header typo-to-product flow, cancellation, and filtered corrections. Product tests select different sellers from homepage Deals and typo search results, exercise the gallery and cart stub, and check canonical metadata, structured data, and HTTP 404. Axe checks desktop and mobile layouts, including the open filter drawer and suggestions. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Search tests cover the header typo-to-product flow, cancellation, and filtered corrections. Product tests add different offers from homepage Deals and typo search results, exercise the gallery, and check canonical metadata, structured data, and HTTP 404. Cart tests check quantity changes, live pricing, reload, removal, and the badge. Axe checks desktop and mobile layouts, including the cart, open filter drawer, and suggestions. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+
+### Cart verification
+
+Open Orbit Workshop from the seeded catalog, add Demo Seller A, and open the cart from the header. The unit price is €5.99. Set the quantity to two to see a €11.98 subtotal, reload to check persistence, then remove the line. Guest selections use the browser's `eneba:cart` record. Quotes go through the Next.js Server Action to Go. The Go integration suite exercises authenticated storage using injected test principals. [Cart architecture](architecture.md#cart)
 
 ### Product revalidation and artwork
 
