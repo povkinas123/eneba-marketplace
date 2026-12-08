@@ -1,9 +1,7 @@
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
+import { postgres } from "./helpers/postgres";
 const layoutTypes = [
   "hero_banner",
   "deals",
@@ -18,34 +16,6 @@ type LayoutRow = {
   position: number;
   active: boolean;
 };
-
-function postgres(sql: string, variables: Record<string, string> = {}) {
-  const values = Object.entries(variables).flatMap(([name, value]) => [
-    "-v",
-    `${name}=${value}`,
-  ]);
-  return execFileSync(
-    "docker",
-    [
-      "compose",
-      "exec",
-      "-T",
-      "--user",
-      "postgres",
-      "postgres",
-      "psql",
-      "-XAt",
-      "-U",
-      "eneba",
-      "-d",
-      "eneba",
-      "-v",
-      "ON_ERROR_STOP=1",
-      ...values,
-    ],
-    { cwd: root, encoding: "utf8", input: sql, timeout: 10_000 },
-  ).trim();
-}
 
 function layoutRows() {
   const result = postgres(`

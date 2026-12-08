@@ -177,6 +177,6 @@ test.describe("transactional authentication", () => {
 
     const message = await mailText(to, "Your order has been delivered");
     expect(message).toContain(orderId);
-    expect(message).toContain("/account");
+    expect(message).toContain(`/account/orders/${orderId}`);
   });
 });

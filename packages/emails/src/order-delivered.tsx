@@ -15,9 +15,9 @@ export function OrderDelivered({
       title="Your order has been delivered"
     >
       <Text>
-        Order {orderId} has been delivered. Sign in to view your account.
+        Order {orderId} has been delivered. Sign in to view your keys.
       </Text>
-      <EmailButton href={url}>View your account</EmailButton>
+      <EmailButton href={url}>View order and keys</EmailButton>
     </EmailLayout>
   );
 }

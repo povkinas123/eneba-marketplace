@@ -245,7 +245,7 @@ sequenceDiagram
 
 A committed event ID acknowledges duplicate delivery without repeating changes. The attempt's terminal state also guards distinct event IDs. The event and its effects share one transaction, so a failed write leaves a delivery retryable. If the webhook reaches Go before the browser returns, the first status read can already show a fulfilled order.
 
-An elapsed 15-minute reservation starts reconciliation. A bound intent that succeeds before cancellation fulfills from the held keys, even after the local deadline. Go releases keys only after Stripe confirms cancellation. Stale events after release leave the order terminal. A contradictory paid result after release raises a reconciliation alert without taking another shopper's stock. The delivery email links to the order detail, which reveals each key only through the audited owner action. [Checkout ADR](adr/0019-stripe-checkout-and-digital-fulfillment.md)
+An elapsed 15-minute reservation starts reconciliation. A bound intent that succeeds before cancellation fulfills from the held keys, even after the local deadline. Go releases keys for a bound intent after Stripe confirms cancellation. An unbound attempt can expire after Go rules out client secret exposure. Stale events after release leave the order terminal. A contradictory paid result after release raises a reconciliation alert without taking another shopper's stock. The delivery email links to the order detail, which reveals each key only through the audited owner action. [Checkout ADR](adr/0019-stripe-checkout-and-digital-fulfillment.md)
 
 ## Health request paths
 

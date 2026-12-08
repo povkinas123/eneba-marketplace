@@ -1,0 +1,45 @@
+name: Stripe sandbox checkout
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stripe-sandbox-checkout-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checkout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      COMPOSE_PROJECT_NAME: eneba-stripe-sandbox
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+        with:
+          proto-version: "0.64.2"
+          auto-install: true
+      - name: Install browser and workspace dependencies
+        run: |
+          proto run pnpm -- install --frozen-lockfile
+          proto run pnpm -- --filter @eneba/e2e exec playwright install --with-deps chromium
+      - name: Start the sandbox-backed Compose stack
+        env:
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_PUBLISHABLE_KEY: ${{ secrets.STRIPE_PUBLISHABLE_KEY }}
+        run: ./scripts/with-stripe-test.sh make up
+      - name: Seed the browser test database
+        run: make seed
+      - name: Exercise Stripe Elements success, decline, and 3DS
+        env:
+          PLAYWRIGHT_STRIPE_TEST: "1"
+        run: proto run pnpm -- --filter @eneba/e2e exec playwright test checkout-stripe.spec.ts --reporter=list
+      - name: Stop Compose
+        if: always()
+        run: docker compose --profile stripe down

@@ -1,18 +1,51 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { authPath, safeReturnTo } from "@/lib/auth/return-to";
+import { cleanCheckoutReturnPath } from "@/lib/checkout-paths";
+
+function checkoutResponse(response: NextResponse) {
+  response.headers.set("Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  return response;
+}
 
 export function proxy(request: NextRequest) {
-  if (getSessionCookie(request)) return NextResponse.next();
-
   const { pathname, search, searchParams, origin } = request.nextUrl;
+  const checkout =
+    pathname === "/checkout" || pathname.startsWith("/checkout/");
+  const path = pathname + search;
+
+  const clean =
+    pathname === "/checkout/complete"
+      ? cleanCheckoutReturnPath(searchParams)
+      : null;
+  if (clean) {
+    // Next app-router requests carry an internal request cache key.
+    const businessQuery = new URLSearchParams(searchParams);
+    businessQuery.delete("_rsc");
+    const query = businessQuery.toString();
+    if (clean !== pathname + (query ? `?${query}` : "")) {
+      return checkoutResponse(
+        NextResponse.redirect(new URL(clean, origin), 303),
+      );
+    }
+  }
+
+  if (getSessionCookie(request)) {
+    const response = NextResponse.next();
+    return checkout ? checkoutResponse(response) : response;
+  }
+
   const returnTo =
     pathname === "/auth/complete"
       ? safeReturnTo(searchParams.get("returnTo"))
-      : pathname + search;
-  return NextResponse.redirect(new URL(authPath("/sign-in", returnTo), origin));
+      : (clean ?? path);
+  const response = NextResponse.redirect(
+    new URL(authPath("/sign-in", returnTo), origin),
+  );
+  return checkout ? checkoutResponse(response) : response;
 }
 
 export const config = {
-  matcher: ["/account/:path*", "/auth/complete"],
+  matcher: ["/account/:path*", "/auth/complete", "/checkout/:path*"],
 };

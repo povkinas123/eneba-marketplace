@@ -16,6 +16,7 @@ var (
 	ErrProfileNotFound = errors.New("cart profile not found")
 	ErrOfferNotFound   = errors.New("cart offer not found")
 	ErrCartLimit       = errors.New("cart quantity or line count limit exceeded")
+	ErrCheckoutPending = errors.New("a payment is pending for your cart")
 )
 
 type Store struct {
@@ -124,6 +125,13 @@ func (s *Store) change(ctx context.Context, profileID uuid.UUID, mutate func(*ca
 		}
 		if err != nil {
 			return fmt.Errorf("lock cart profile: %w", err)
+		}
+		pending, err := queries.HasPendingCheckout(ctx, profileID)
+		if err != nil {
+			return err
+		}
+		if pending {
+			return ErrCheckoutPending
 		}
 		if err := mutate(queries); err != nil {
 			return err

@@ -4,6 +4,8 @@ import {
   createServerApiClient,
 } from "@/lib/api/server";
 
+import { parseUuid } from "@/lib/uuid";
+
 const headers = { "Cache-Control": "no-store" };
 
 function problem(status: number, title: string) {
@@ -31,11 +33,33 @@ export async function GET(
   const isSearchSuggest =
     path.length === 2 && path[0] === "search" && path[1] === "suggest";
   const isCart = path.length === 1 && path[0] === "cart";
-  if (!isHealth && !isCatalogFacets && !isSearchSuggest && !isCart) {
+  const attemptId =
+    path.length === 2 && path[0] === "checkout" ? parseUuid(path[1]) : null;
+  if (
+    !isHealth &&
+    !isCatalogFacets &&
+    !isSearchSuggest &&
+    !isCart &&
+    !attemptId
+  ) {
     return problem(404, "Not Found");
   }
 
   try {
+    if (attemptId) {
+      const api = await createAuthenticatedServerApiClient(request.headers);
+      if (!api) return problem(401, "Sign in to view your checkout");
+      const { data, response } = await api.GET("/v1/checkout/{attemptId}", {
+        params: { path: { attemptId } },
+        signal: request.signal,
+      });
+      if (data) return Response.json(data, { headers });
+      if (response.status === 401)
+        return problem(401, "Sign in to view your checkout");
+      if (response.status === 404) return problem(404, "Checkout not found");
+      return problem(503, "Checkout status is unavailable");
+    }
+
     if (isCart) {
       const api = await createAuthenticatedServerApiClient(request.headers);
       if (!api) return problem(401, "Sign in to access your cart");

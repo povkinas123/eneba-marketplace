@@ -119,7 +119,14 @@ The local startup and fixture commands share the ignored `.env.orders.local` enc
 
 The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and choose Pay with test payment. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
 
-Stripe test mode uses the Payment Element and a Stripe CLI listener. The integration uses a test publishable key in Next.js and a test secret key and webhook signing secret in Go. The default browser suite exercises the fake provider. [Checkout architecture](architecture.md#checkout)
+For real Stripe sandbox testing, export `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from your ignored local configuration. Use a separate Compose project and database from the fake flow. The helper starts the optional Stripe CLI listener and obtains the signing secret for Go.
+
+```sh
+./scripts/with-stripe-test.sh make up
+make seed
+```
+
+Use a Stripe test card to pay in the Payment Element. Configure deployed ingress access logs to omit the query string on `/checkout/complete`, where Stripe can append a client secret before the app redirects to a clean URL. GitHub's manual Stripe checkout workflow uses the corresponding sandbox credentials. The required browser suite exercises the fake provider and needs no Stripe account. [Stripe test cards](https://docs.stripe.com/testing) · [Checkout architecture](architecture.md#checkout)
 
 ## Checks and contract updates
 

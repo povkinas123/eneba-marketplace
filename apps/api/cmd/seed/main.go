@@ -42,20 +42,20 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
 
-	var data snapshot.Snapshot
-	var cipher *keycipher.Cipher
-	var err error
 	email := strings.TrimSpace(os.Getenv("ACCOUNT_FIXTURE_EMAIL"))
-	if *accountMode {
-		if email == "" {
-			return errors.New("account fixtures require ACCOUNT_FIXTURE_EMAIL")
-		}
-		cipher, err = keycipher.New(os.Getenv(keycipher.Env))
-	} else {
-		data, err = snapshot.Read(*path)
+	if *accountMode && email == "" {
+		return errors.New("account fixtures require ACCOUNT_FIXTURE_EMAIL")
 	}
+	cipher, err := keycipher.New(os.Getenv(keycipher.Env))
 	if err != nil {
 		return err
+	}
+	var data snapshot.Snapshot
+	if !*accountMode {
+		data, err = snapshot.Read(*path)
+		if err != nil {
+			return err
+		}
 	}
 
 	config, err := db.LoadConfig()
@@ -88,7 +88,7 @@ func run(ctx context.Context, args []string) error {
 		slog.Info("Local account fixtures complete")
 		return nil
 	}
-	if err := seed.Apply(seedCtx, pool, data); err != nil {
+	if err := seed.Apply(seedCtx, pool, data, cipher); err != nil {
 		return err
 	}
 	slog.Info("Local PostgreSQL seed complete", "products", len(data.Products), "home_blocks", len(data.HomeBlocks), "banners", len(data.Banners))

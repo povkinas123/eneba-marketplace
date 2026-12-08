@@ -20,6 +20,7 @@ dev:
 		SITE_ORIGIN="$${SITE_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
 		AUTH_JWT_ISSUER="$${SITE_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
 		WEB_INTERNAL_ORIGIN="$${WEB_INTERNAL_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
+		PAYMENT_PROVIDER="$${PAYMENT_PROVIDER:-fake}" \
 		EMAIL_PROVIDER="$${EMAIL_PROVIDER:-smtp}" EMAIL_FROM="$${EMAIL_FROM:-no-reply@eneba.test}" \
 		SMTP_HOST="$${SMTP_HOST:-127.0.0.1}" SMTP_PORT="$${SMTP_PORT:-$${MAILPIT_SMTP_PORT:-1025}}" \
 		$(LOCAL_AUTH) proto run moon -- run web:dev api:dev
@@ -39,7 +40,7 @@ migrate:
 	docker compose run --rm --no-deps migrate
 
 seed:
-	proto run go -- -C apps/api run ./cmd/seed --snapshot ../../data/snapshot/catalog.json
+	$(LOCAL_ORDERS) proto run go -- -C apps/api run ./cmd/seed --snapshot ../../data/snapshot/catalog.json
 
 seed-account:
 	$(LOCAL_ORDERS) proto run go -- -C apps/api run ./cmd/seed --account

@@ -58,3 +58,27 @@ export async function submitSignIn(
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 }
+
+export async function signUpVerifiedShopper(
+  page: Page,
+  email: string,
+  password: string,
+  displayName: string,
+) {
+  await page.goto("/sign-up");
+  await page.getByLabel("Name", { exact: true }).fill(displayName);
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(
+    page.getByText(/you’ll receive a verification link/),
+  ).toBeVisible();
+  await followAuthLink(
+    page,
+    await mailText(email, "Verify your email address"),
+    /^\/api\/auth\/verify-email$/,
+  );
+  await expect(
+    page.getByText("Email verified. You can now sign in."),
+  ).toBeVisible();
+}

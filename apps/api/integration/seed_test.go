@@ -3,9 +3,13 @@
 package integration
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +17,7 @@ import (
 	"eneba.local/monorepo/apps/api/internal/devdata/snapshot"
 	"eneba.local/monorepo/apps/api/internal/features/catalog"
 	"eneba.local/monorepo/apps/api/internal/platform/db"
+	"eneba.local/monorepo/apps/api/internal/platform/keycipher"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -30,6 +35,7 @@ func TestSeedIdempotency(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 
+	cipher := catalogSeedCipher(t)
 	data := seedFixture()
 	applySeed(t, ctx, pool, data)
 	assertSeedCounts(t, ctx, pool)
@@ -62,6 +68,8 @@ func TestSeedIdempotency(t *testing.T) {
 	if after := seededRows(t, ctx, pool); !reflect.DeepEqual(after, before) {
 		t.Fatal("second seed changed persisted rows or inventory reservations")
 	}
+
+	assertLegacyInventoryUpgrade(t, ctx, pool, data, cipher)
 
 	idsBefore := seedEntityIDs(t, ctx, pool)
 	*data.Offers[0].PromotionalPriceCents = 700
@@ -99,7 +107,7 @@ func TestSeedIdempotency(t *testing.T) {
 	data.Banners = append(data.Banners, snapshot.Banner{
 		Slug: "demo-new", Title: "Would Conflict", ImageURL: "/new.png", Href: "/",
 	})
-	if err := seed.Apply(ctx, pool, data); err == nil {
+	if err := seed.Apply(ctx, pool, data, cipher); err == nil {
 		t.Fatal("seed succeeded despite a conflicting banner position")
 	}
 	if after := seededRows(t, ctx, pool); !reflect.DeepEqual(after, before) {
@@ -109,6 +117,35 @@ func TestSeedIdempotency(t *testing.T) {
 	t.Run("compare offers", func(t *testing.T) {
 		assertSeededOfferComparison(t, ctx, pool)
 	})
+}
+
+func assertLegacyInventoryUpgrade(t *testing.T, ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, cipher *keycipher.Cipher) {
+	t.Helper()
+
+	// The first row is reserved by TestSeedIdempotency. Set up both legacy cases.
+	ids := seedEntityIDs(t, ctx, pool)["catalog.keys"][:2]
+	for _, id := range ids {
+		marker := sha256.Sum256([]byte("eneba.local/dev-seed/inventory/" + id.String()))
+		if _, err := pool.Exec(ctx, "UPDATE catalog.keys SET ciphertext = $2 WHERE id = $1", id, marker[:]); err != nil {
+			t.Fatalf("restore synthetic legacy marker: %v", err)
+		}
+	}
+	applySeed(t, ctx, pool, data)
+
+	var reserved, available []byte
+	if err := pool.QueryRow(ctx, "SELECT ciphertext FROM catalog.keys WHERE id = $1 AND status = 'reserved'", ids[0]).Scan(&reserved); err != nil {
+		t.Fatal(err)
+	}
+	marker := sha256.Sum256([]byte("eneba.local/dev-seed/inventory/" + ids[0].String()))
+	if !bytes.Equal(reserved, marker[:]) {
+		t.Fatal("seed replaced reserved inventory")
+	}
+	if err := pool.QueryRow(ctx, "SELECT ciphertext FROM catalog.keys WHERE id = $1 AND status = 'available'", ids[1]).Scan(&available); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := cipher.Open(ids[1], available); err != nil || !strings.HasPrefix(code, "DEMO-CHECKOUT-") {
+		t.Fatal("seed did not upgrade available legacy inventory")
+	}
 }
 
 func assertSeededProductDetails(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
@@ -259,9 +296,18 @@ func seedFixture() snapshot.Snapshot {
 	}
 }
 
+func catalogSeedCipher(t *testing.T) *keycipher.Cipher {
+	t.Helper()
+	cipher, err := keycipher.New(base64.StdEncoding.EncodeToString(make([]byte, 32)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cipher
+}
+
 func applySeed(t *testing.T, ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot) {
 	t.Helper()
-	if err := seed.Apply(ctx, pool, data); err != nil {
+	if err := seed.Apply(ctx, pool, data, catalogSeedCipher(t)); err != nil {
 		t.Fatalf("apply seed: %v", err)
 	}
 }

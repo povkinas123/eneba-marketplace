@@ -54,6 +54,21 @@ func (q *Queries) GetGuestMergeFingerprint(ctx context.Context, arg GetGuestMerg
 	return selection_fingerprint, err
 }
 
+const hasPendingCheckout = `-- name: HasPendingCheckout :one
+SELECT EXISTS (
+    SELECT 1 FROM checkout.attempts
+    WHERE profile_id = $1 AND status = 'pending'
+      AND payment_provider IS NOT NULL
+)
+`
+
+func (q *Queries) HasPendingCheckout(ctx context.Context, profileID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPendingCheckout, profileID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listActiveCartItems = `-- name: ListActiveCartItems :many
 SELECT item.offer_id, item.quantity
 FROM cart.items AS item
