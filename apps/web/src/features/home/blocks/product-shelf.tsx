@@ -1,6 +1,7 @@
 import type { components } from "@eneba/api-client";
 import { Badge } from "@repo/components/badge";
 import { ProductCard } from "@repo/components/product-card";
+import { productPath } from "@/lib/product-path";
 
 type ShelfProduct =
   components["schemas"]["BestsellersBlock"]["products"][number] & {
@@ -32,6 +33,7 @@ export function ProductShelf({ products }: { products: ShelfProduct[] }) {
           <li key={product.slug} className="min-w-0">
             <ProductCard
               title={product.name}
+              href={productPath(product.slug)}
               platform={product.platform}
               region={product.region}
               image={

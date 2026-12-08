@@ -48,6 +48,12 @@ The project uses its own theme, banner artwork, and catalog data. The block desi
 | `new_releases` | Upcoming games discovery section | Product cards for already released titles, ordered by editorial release date. |
 | `category_tiles` | Categories grid | Tiles for the enabled storefront collections. |
 
+## Product page
+
+The product page adapts the reference's gallery and details columns, elevated featured offer, and full-width seller comparison to the project theme. On mobile the gallery, compatibility details, and seller rows stack. The best available offer is featured and identified in the comparison. Each row shows seller rating, units sold, price, and available stock.
+
+`ProductGallery` adds a keyboard-accessible gallery with thumbnails and a cover fallback to the shared component library. Catalog `ProductDetails` and `OfferList` compose the product information and comparison with shared `OfferRow`, `Price`, `Badge`, `Button`, and `Disclosure`. Orbit Workshop uses original project artwork. [Reference product page](https://www.eneba.com/us/steam-elden-ring-pc-steam-key-united-states)
+
 ## Theme adaptations
 
 The package keeps the purple and yellow palette, strong price and action hierarchy, and compact spacing. Its light page uses `#f7f3ff` and its dark page uses `#241047`. Those colors, the system sans stack, and the sample content and artwork are project choices. The reference captures the public storefront's purple presentation.

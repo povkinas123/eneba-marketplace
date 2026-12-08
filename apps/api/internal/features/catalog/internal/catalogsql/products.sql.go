@@ -13,7 +13,8 @@ import (
 
 const getActiveProductBySlug = `-- name: GetActiveProductBySlug :one
 SELECT product.id, product.slug, product.name, product.platform, product.region,
-       product.image_url, product.kind, coalesce(cheapest.price_cents, -1)::bigint AS price_cents
+       product.image_url, product.kind, product.description, product.activation_steps,
+       coalesce(cheapest.price_cents, -1)::bigint AS price_cents
 FROM catalog.products AS product
 LEFT JOIN LATERAL (
     SELECT offer.price_cents
@@ -30,14 +31,16 @@ WHERE product.slug = $1 AND product.active
 `
 
 type GetActiveProductBySlugRow struct {
-	ID         uuid.UUID
-	Slug       string
-	Name       string
-	Platform   string
-	Region     string
-	ImageUrl   *string
-	Kind       *string
-	PriceCents int64
+	ID              uuid.UUID
+	Slug            string
+	Name            string
+	Platform        string
+	Region          string
+	ImageUrl        *string
+	Kind            *string
+	Description     *string
+	ActivationSteps []string
+	PriceCents      int64
 }
 
 func (q *Queries) GetActiveProductBySlug(ctx context.Context, slug string) (GetActiveProductBySlugRow, error) {
@@ -51,7 +54,116 @@ func (q *Queries) GetActiveProductBySlug(ctx context.Context, slug string) (GetA
 		&i.Region,
 		&i.ImageUrl,
 		&i.Kind,
+		&i.Description,
+		&i.ActivationSteps,
 		&i.PriceCents,
 	)
 	return i, err
+}
+
+const getActiveProductIDBySlug = `-- name: GetActiveProductIDBySlug :one
+SELECT id FROM catalog.products WHERE slug = $1 AND active
+`
+
+func (q *Queries) GetActiveProductIDBySlug(ctx context.Context, slug string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getActiveProductIDBySlug, slug)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listProductGenres = `-- name: ListProductGenres :many
+SELECT code, label
+FROM catalog.product_genres
+WHERE product_id = $1
+ORDER BY label, code
+`
+
+type ListProductGenresRow struct {
+	Code  string
+	Label string
+}
+
+func (q *Queries) ListProductGenres(ctx context.Context, productID uuid.UUID) ([]ListProductGenresRow, error) {
+	rows, err := q.db.Query(ctx, listProductGenres, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProductGenresRow
+	for rows.Next() {
+		var i ListProductGenresRow
+		if err := rows.Scan(&i.Code, &i.Label); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProductImages = `-- name: ListProductImages :many
+SELECT url, alt
+FROM catalog.product_images
+WHERE product_id = $1
+ORDER BY position
+`
+
+type ListProductImagesRow struct {
+	Url string
+	Alt string
+}
+
+func (q *Queries) ListProductImages(ctx context.Context, productID uuid.UUID) ([]ListProductImagesRow, error) {
+	rows, err := q.db.Query(ctx, listProductImages, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProductImagesRow
+	for rows.Next() {
+		var i ListProductImagesRow
+		if err := rows.Scan(&i.Url, &i.Alt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProductRegions = `-- name: ListProductRegions :many
+SELECT code, label
+FROM catalog.product_regions
+WHERE product_id = $1
+ORDER BY label, code
+`
+
+type ListProductRegionsRow struct {
+	Code  string
+	Label string
+}
+
+func (q *Queries) ListProductRegions(ctx context.Context, productID uuid.UUID) ([]ListProductRegionsRow, error) {
+	rows, err := q.db.Query(ctx, listProductRegions, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProductRegionsRow
+	for rows.Next() {
+		var i ListProductRegionsRow
+		if err := rows.Scan(&i.Code, &i.Label); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

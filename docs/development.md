@@ -28,6 +28,7 @@ make logs
 | --- | --- | --- | --- |
 | `API_ADDR` | `127.0.0.1:8080` | `0.0.0.0:8080` | Go’s bind address. |
 | `API_ORIGIN` | `http://127.0.0.1:8080` | `http://api:8080` | Next.js server-side Go origin. |
+| `SITE_ORIGIN` | `http://127.0.0.1:3000` | Loopback URL with the configured `WEB_PORT` | Public origin for product canonical, Open Graph, and JSON-LD URLs. |
 | `DATABASE_URL` | Local `eneba` database on `127.0.0.1` | Local `eneba` database on `postgres:5432` | Server-side PostgreSQL connection for the API and migration runner. |
 | `POSTGRES_PORT` | `5432` | `5432` | Host loopback port for PostgreSQL and the default host Go connection. |
 
@@ -145,7 +146,18 @@ make seed
 make smoke
 ```
 
-The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Search tests cover the header typo-to-product flow, cancellation, and filtered corrections. Axe checks desktop and mobile layouts, including the open filter drawer and suggestions. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Search tests cover the header typo-to-product flow, cancellation, and filtered corrections. Product tests select different sellers from homepage Deals and typo search results, exercise the gallery and cart stub, and check canonical metadata, structured data, and HTTP 404. Axe checks desktop and mobile layouts, including the open filter drawer and suggestions. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+
+### Product revalidation and artwork
+
+To check on-demand ISR, request an unvisited seeded product in an isolated Compose stack twice and inspect both `X-Nextjs-Cache` headers. The first request generates the HTML and the second uses it. In that stack, temporarily change the price of the cheapest offer for the same product. After the 60-second route and offer interval, request the page again to trigger regeneration. Check a subsequent response for the updated featured price and `AggregateOffer`, then restore the offer.
+
+The Orbit Workshop gallery was generated from text prompts with ImageGen in generation mode, then encoded as 1200 × 675 WebP images. [Cover](../apps/web/public/seed/products/orbit-workshop/cover.webp) · [Workshop](../apps/web/public/seed/products/orbit-workshop/workshop.webp)
+
+#### Artwork prompts
+
+- Use case: stylized-concept. Asset type: original landscape cover artwork for the fictional game Orbit Workshop, displayed in a digital product gallery. An orbital repair workshop with an angular steel hangar, small worklights and a docking arm hangs above the curved edge of a blue planet. Cinematic realistic 3D game environment art, midnight navy, slate metal, cool turquoise accents and warm amber windows. Frame the station near the center with enough context to read at thumbnail scale, landscape 16:9. No people, text, interface, logos, or watermark.
+- Use case: stylized-concept. Asset type: original landscape gameplay environment artwork for the fictional game Orbit Workshop, displayed as image two in a product gallery. A compact steel workbench inside an orbital repair workshop holds neat repair tools and a partly disassembled mechanical component. Through a broad porthole, a blue planet curves below. Cinematic realistic 3D game environment art, midnight navy, slate metal, cool turquoise indicators and warm amber work lights. Center the workbench with enough context to read at thumbnail scale, landscape 16:9. No people, text, interface, logos, or watermark.
 
 ### Feature boundaries and generated files
 

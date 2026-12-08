@@ -174,6 +174,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/products/{slug}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List active seller offers for a product */
+        get: operations["listProductOffers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/search": {
         parameters: {
             query?: never;
@@ -230,6 +247,20 @@ export interface components {
             total: number;
             type: components["schemas"]["CatalogFacetOption"][];
         };
+        CatalogOfferSeller: {
+            name: string;
+            /**
+             * Format: double
+             * @description Seller rating out of five, or null when unrated
+             */
+            rating: number | null;
+            /**
+             * Format: int64
+             * @description Units sold by this seller in placed and fulfilled orders
+             */
+            sales: number;
+            slug: string;
+        };
         CatalogPriceFacet: {
             /** Format: int64 */
             max_cents: number | null;
@@ -251,6 +282,47 @@ export interface components {
             slug: string;
             type: string | null;
         };
+        CatalogProductDetail: {
+            activation_steps: string[];
+            /** @enum {string} */
+            currency: "EUR";
+            description: string | null;
+            gallery: components["schemas"]["CatalogProductImage"][];
+            genres: components["schemas"]["CatalogProductTag"][];
+            image_url: string | null;
+            name: string;
+            platform: string;
+            /**
+             * Format: int64
+             * @description Cheapest stocked active offer, or null when sold out
+             */
+            price_cents: number | null;
+            region: string;
+            regions: components["schemas"]["CatalogProductTag"][];
+            slug: string;
+            type: string | null;
+        };
+        CatalogProductImage: {
+            alt: string;
+            url: string;
+        };
+        CatalogProductOffer: {
+            /** @enum {string} */
+            currency: "EUR";
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            price_cents: number;
+            seller: components["schemas"]["CatalogOfferSeller"];
+            /**
+             * Format: int64
+             * @description Number of available keys
+             */
+            stock: number;
+        };
+        CatalogProductOffers: {
+            offers: components["schemas"]["CatalogProductOffer"][];
+        };
         CatalogProductPage: {
             facets: components["schemas"]["CatalogFacets"];
             /** Format: int32 */
@@ -260,6 +332,10 @@ export interface components {
             products: components["schemas"]["CatalogProduct"][];
             /** Format: int64 */
             total: number;
+        };
+        CatalogProductTag: {
+            code: string;
+            label: string;
         };
         CategoryTile: {
             id: string;
@@ -841,7 +917,65 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CatalogProduct"];
+                    "application/json": components["schemas"]["CatalogProductDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Internal Server Error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listProductOffers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogProductOffers"];
                 };
             };
             /** @description Not Found */

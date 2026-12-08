@@ -29,12 +29,14 @@ func TestCatalogStore(t *testing.T) {
 
 	imageURL := "https://example.test/active-product.png"
 	want := catalog.Product{
-		ID:       uuid.New(),
-		Slug:     "active-product",
-		Name:     "Active Product",
-		Platform: "Steam",
-		Region:   "Global",
-		ImageURL: &imageURL,
+		ID:              uuid.New(),
+		Slug:            "active-product",
+		Name:            "Active Product",
+		Platform:        "Steam",
+		Region:          "Global",
+		ImageURL:        &imageURL,
+		Gallery:         []catalog.ProductImage{{URL: imageURL, Alt: "Active Product"}},
+		ActivationSteps: []string{},
 	}
 	_, err = pool.Exec(ctx, `
 		INSERT INTO catalog.products (id, slug, name, platform, region, image_url, active)
@@ -63,6 +65,10 @@ func TestCatalogStore(t *testing.T) {
 		if product.ImageURL != nil {
 			t.Errorf("image URL = %q, want nil", *product.ImageURL)
 		}
+		offers, err := store.GetActiveProductOffers(ctx, product.Slug)
+		if err != nil || len(offers) != 0 {
+			t.Errorf("lookup active product with no offers = %+v, %v; want empty", offers, err)
+		}
 	})
 
 	for _, slug := range []string{"inactive-product", "missing-product"} {
@@ -70,6 +76,9 @@ func TestCatalogStore(t *testing.T) {
 			_, err := store.GetActiveProductBySlug(ctx, slug)
 			if !errors.Is(err, catalog.ErrProductNotFound) {
 				t.Errorf("lookup %q error = %v, want %v", slug, err, catalog.ErrProductNotFound)
+			}
+			if _, err := store.GetActiveProductOffers(ctx, slug); !errors.Is(err, catalog.ErrProductNotFound) {
+				t.Errorf("lookup offers for %q error = %v, want %v", slug, err, catalog.ErrProductNotFound)
 			}
 		})
 	}

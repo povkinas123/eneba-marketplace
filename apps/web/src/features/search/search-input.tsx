@@ -4,6 +4,7 @@ import { Button } from "@repo/components/button";
 import { Combobox, type ComboboxOption } from "@repo/components/combobox";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { productPath } from "@/lib/product-path";
 import { SearchMatch } from "./highlight-search-match";
 import { maxSearchQueryLength } from "./search-input-query";
 import { useSearchSuggest } from "./use-search-suggest";
@@ -23,7 +24,7 @@ export function SearchInput() {
   function selectOption(option: ComboboxOption) {
     close();
     setQuery("");
-    router.push(`/product/${encodeURIComponent(option.value)}`);
+    router.push(productPath(option.value));
   }
 
   let status: string | undefined;

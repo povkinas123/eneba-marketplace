@@ -17,3 +17,4 @@ Use the [ADR template](template.md) for the next durable decision. Add the next 
 | 0011 | [Server-driven homepage blocks](0011-server-driven-homepage.md) | Proposed | 2026-12-08 | — |
 | 0012 | [Server-rendered store and live facet previews](0012-store-catalog.md) | Proposed | 2026-12-08 | — |
 | 0013 | [PostgreSQL catalog search](0013-postgres-search.md) | Proposed | 2026-12-08 | — |
+| 0014 | [Product pages and seller offer caching](0014-product-page.md) | Proposed | 2026-12-08 | — |

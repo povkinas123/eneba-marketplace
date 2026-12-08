@@ -1,6 +1,7 @@
 import { Badge } from "@repo/components/badge";
 import { Pagination, type PaginationLink } from "@repo/components/pagination";
 import { ProductCard } from "@repo/components/product-card";
+import { productPath } from "@/lib/product-path";
 import {
   catalogHref,
   clearCatalogFilters,
@@ -47,7 +48,7 @@ export function StoreResults({
             >
               <ProductCard
                 title={product.name}
-                href={`/product/${encodeURIComponent(product.slug)}`}
+                href={productPath(product.slug)}
                 platform={product.platform}
                 region={product.region}
                 image={

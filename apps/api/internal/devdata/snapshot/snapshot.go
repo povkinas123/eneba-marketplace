@@ -36,14 +36,22 @@ type Snapshot struct {
 }
 
 type Product struct {
-	Slug      string   `json:"slug"`
-	Name      string   `json:"name"`
-	Kind      string   `json:"kind"`
-	Platform  string   `json:"platform"`
-	Regions   []Region `json:"regions"`
-	Genres    []Genre  `json:"genres,omitempty"`
-	ImageURL  *string  `json:"image_url"`
-	SourceURL *string  `json:"source_url"`
+	Slug            string         `json:"slug"`
+	Name            string         `json:"name"`
+	Kind            string         `json:"kind"`
+	Platform        string         `json:"platform"`
+	Regions         []Region       `json:"regions"`
+	Genres          []Genre        `json:"genres,omitempty"`
+	ImageURL        *string        `json:"image_url"`
+	SourceURL       *string        `json:"source_url"`
+	Description     *string        `json:"description,omitempty"`
+	Gallery         []ProductImage `json:"gallery,omitempty"`
+	ActivationSteps []string       `json:"activation_steps,omitempty"`
+}
+
+type ProductImage struct {
+	URL string `json:"url"`
+	Alt string `json:"alt"`
 }
 
 type Region struct {
@@ -57,8 +65,9 @@ type Genre struct {
 }
 
 type Seller struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
+	Slug             string `json:"slug"`
+	Name             string `json:"name"`
+	RatingHundredths *int   `json:"rating_hundredths,omitempty"`
 }
 
 type Offer struct {
@@ -201,7 +210,8 @@ func (value Snapshot) Validate() error {
 	}
 	sellers := make(map[string]bool, len(value.Sellers))
 	for _, seller := range value.Sellers {
-		if strings.TrimSpace(seller.Name) == "" || seller.Slug == ExtraSellerA || seller.Slug == ExtraSellerB {
+		if strings.TrimSpace(seller.Name) == "" || seller.Slug == ExtraSellerA || seller.Slug == ExtraSellerB ||
+			!inRange(seller.RatingHundredths, 0, 500) {
 			return fmt.Errorf("invalid seller %q", seller.Slug)
 		}
 		if err := insertSlug(sellers, seller.Slug, "seller"); err != nil {
@@ -235,6 +245,21 @@ func validateProduct(product Product, source string) error {
 	}
 	if product.ImageURL != nil && !validWebPath(*product.ImageURL) {
 		return fmt.Errorf("invalid image URL for product %q", product.Slug)
+	}
+	if product.Description != nil && strings.TrimSpace(*product.Description) == "" {
+		return fmt.Errorf("empty description for product %q", product.Slug)
+	}
+	images := make(map[string]bool, len(product.Gallery))
+	for _, image := range product.Gallery {
+		if !validWebPath(image.URL) || images[image.URL] {
+			return fmt.Errorf("invalid or duplicate gallery image for product %q", product.Slug)
+		}
+		images[image.URL] = true
+	}
+	for _, step := range product.ActivationSteps {
+		if strings.TrimSpace(step) == "" {
+			return fmt.Errorf("empty activation step for product %q", product.Slug)
+		}
 	}
 	if source == Eneba && (product.SourceURL == nil || *product.SourceURL != "https://www.eneba.com/"+product.Slug) {
 		return fmt.Errorf("invalid Eneba source URL for product %q", product.Slug)

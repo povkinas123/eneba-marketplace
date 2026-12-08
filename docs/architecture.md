@@ -131,9 +131,15 @@ The browser uses `GET /api/v1/products/facets` to preview counts while the price
 
 ## Catalog search
 
-The shared header sends debounced suggestion requests to `/api/v1/search/suggest` through the same-origin proxy. Next.js reads `GET /v1/search` and `GET /v1/products/{slug}` directly on the server for the results and product routes. Search results reuse the store's price, availability, filtering, and pagination logic. Search queries stay in the URL when the shopper changes sort, filters, or page.
+The shared header sends debounced suggestion requests to `/api/v1/search/suggest` through the same-origin proxy. Next.js reads `GET /v1/search` directly on the server. Search results reuse the store's price, availability, filtering, and pagination logic. Search queries stay in the URL when the shopper changes sort, filters, or page.
 
 PostgreSQL generates and indexes a normalized document from the product title and curated aliases. Suggestions and results use the same prefix and trigram rules and the same ranking expression. Initial facets and price previews apply the search scope before counting, even when a facet excludes its own selection. The correction link uses an unfiltered confidence check so catalog filters cannot turn an exact query into a spelling correction. [Search ADR](adr/0013-postgres-search.md)
+
+## Product details and offers
+
+Homepage and store cards, search results, and suggestions link to `/p/[slug]`. The legacy `/product/[slug]` route permanently redirects to it. The product route and metadata share parallel, server-only Go reads from `GET /v1/products/{slug}` and `GET /v1/products/{slug}/offers`. The latter returns active offers ordered by price, seller slug, and offer ID, including zero-stock offers. Stock counts available keys per offer. Seller sales count quantities across placed and fulfilled orders.
+
+On-demand ISR revalidates the page after 60 seconds. The data cache tags details with `product:<slug>` for one hour and offers with `product-offers:<slug>` for 60 seconds. An upstream 404 from either read returns the styled product 404 before rendering. Transient errors fail the render so revalidation can retry. The featured price and structured data use in-stock offers. The offer action selects the exact row locally and invokes the cart feature's public stub. [Product page ADR](adr/0014-product-page.md)
 
 ## Health request paths
 

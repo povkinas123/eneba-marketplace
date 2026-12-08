@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"eneba.local/monorepo/apps/api/internal/features/catalog"
+	"github.com/google/uuid"
 )
 
 type catalogFixture struct {
@@ -20,6 +21,8 @@ type catalogFixture struct {
 	facetTerm    string
 	productSlug  string
 	product      catalog.Product
+	offerSlug    string
+	offers       []catalog.ProductOffer
 	listCalls    int
 	facetCalls   int
 	err          error
@@ -51,6 +54,11 @@ func (fixture *catalogFixture) FacetCountsForSearch(ctx context.Context, filters
 func (fixture *catalogFixture) GetActiveProductBySlug(_ context.Context, slug string) (catalog.Product, error) {
 	fixture.productSlug = slug
 	return fixture.product, fixture.err
+}
+
+func (fixture *catalogFixture) GetActiveProductOffers(_ context.Context, slug string) ([]catalog.ProductOffer, error) {
+	fixture.offerSlug = slug
+	return fixture.offers, fixture.err
 }
 
 func catalogFixtureFacets() catalog.Facets {
@@ -113,6 +121,7 @@ func TestCatalogRoutes(t *testing.T) {
 
 	for path, operationID := range map[string]string{
 		"/v1/products": "listProducts", "/v1/products/facets": "getProductFacets", "/v1/products/{slug}": "getProduct",
+		"/v1/products/{slug}/offers": "listProductOffers",
 	} {
 		item := spec.Paths[path]
 		if item == nil || item.Get == nil || item.Get.OperationID != operationID ||
@@ -165,7 +174,7 @@ func TestCatalogFailures(t *testing.T) {
 	const internalMessage = "private database detail"
 	for _, service := range []catalogService{nil, &catalogFixture{err: errors.New(internalMessage)}} {
 		router, _ := New(nil, service, nil)
-		for _, path := range []string{"/v1/products", "/v1/products/facets", "/v1/products/find-me"} {
+		for _, path := range []string{"/v1/products", "/v1/products/facets", "/v1/products/find-me", "/v1/products/find-me/offers"} {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
 			if response.Code != http.StatusServiceUnavailable || strings.Contains(response.Body.String(), internalMessage) {
@@ -178,26 +187,71 @@ func TestCatalogFailures(t *testing.T) {
 func TestCatalogProductRoute(t *testing.T) {
 	fixture := &catalogFixture{product: catalog.Product{
 		Slug: "demo", Name: "Demo", Platform: "Steam", Region: "Europe", Type: new("game"), LowestPriceCents: new(int64(0)),
+		Description: new("A demonstration product"), Gallery: []catalog.ProductImage{{URL: "/demo.webp", Alt: "Demo artwork"}},
+		Regions: []catalog.ProductTag{{Code: "europe", Label: "Europe"}}, ActivationSteps: []string{"Redeem your key"},
 	}}
 	router, spec := New(nil, fixture, nil)
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/products/demo", nil))
-	var product CatalogProduct
+	var product CatalogProductDetail
 	if err := json.Unmarshal(response.Body.Bytes(), &product); err != nil {
 		t.Fatal(err)
 	}
 	if response.Code != http.StatusOK || fixture.productSlug != "demo" || product.Name != "Demo" ||
-		product.PriceCents == nil || *product.PriceCents != 0 || product.Currency != "EUR" {
+		product.PriceCents == nil || *product.PriceCents != 0 || product.Currency != "EUR" ||
+		product.Description == nil || *product.Description != "A demonstration product" ||
+		!reflect.DeepEqual(product.Gallery, []CatalogProductImage{{URL: "/demo.webp", Alt: "Demo artwork"}}) ||
+		!reflect.DeepEqual(product.Regions, []CatalogProductTag{{Code: "europe", Label: "Europe"}}) ||
+		!reflect.DeepEqual(product.ActivationSteps, []string{"Redeem your key"}) || product.Genres == nil || len(product.Genres) != 0 {
 		t.Errorf("product lookup = %d, slug %q, response %s", response.Code, fixture.productSlug, response.Body)
 	}
-	if spec.Paths["/v1/products/{slug}"].Get.Responses["404"] == nil {
-		t.Error("product lookup omits 404 from OpenAPI")
+	for _, path := range []string{"/v1/products/{slug}", "/v1/products/{slug}/offers"} {
+		problem := spec.Paths[path].Get.Responses["404"]
+		if problem == nil || problem.Content["application/problem+json"] == nil {
+			t.Errorf("%s omits a 404 problem from OpenAPI", path)
+		}
 	}
 
 	fixture.err = catalog.ErrProductNotFound
+	for _, path := range []string{"/v1/products/unknown", "/v1/products/unknown/offers"} {
+		response := httptest.NewRecorder()
+		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
+		contentType, _, err := mime.ParseMediaType(response.Header().Get("Content-Type"))
+		if response.Code != http.StatusNotFound || err != nil || contentType != "application/problem+json" {
+			t.Errorf("GET %s = %d %q %s, want a 404 problem", path, response.Code, contentType, response.Body)
+		}
+	}
+}
+
+func TestCatalogProductOffersRoute(t *testing.T) {
+	id := uuid.MustParse("75240b40-06db-42f3-ac12-d321a4cf3115")
+	fixture := &catalogFixture{offers: []catalog.ProductOffer{
+		{ID: id, PriceCents: 500, Stock: 4, Seller: catalog.OfferSeller{Slug: "demo-seller", Name: "Demo Seller", Rating: new(4.95), Sales: 13}},
+		{ID: uuid.New(), PriceCents: 600, Seller: catalog.OfferSeller{Slug: "new-seller", Name: "New Seller"}},
+	}}
+	router, _ := New(nil, fixture, nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/products/demo/offers", nil))
+	var body CatalogProductOffers
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	want := []CatalogProductOffer{
+		{ID: id.String(), PriceCents: 500, Currency: "EUR", Stock: 4, Seller: CatalogOfferSeller{Slug: "demo-seller", Name: "Demo Seller", Rating: new(4.95), Sales: 13}},
+		{ID: fixture.offers[1].ID.String(), PriceCents: 600, Currency: "EUR", Seller: CatalogOfferSeller{Slug: "new-seller", Name: "New Seller"}},
+	}
+	if response.Code != http.StatusOK || fixture.offerSlug != "demo" || !reflect.DeepEqual(body.Offers, want) ||
+		!strings.Contains(response.Body.String(), `"rating":null`) {
+		t.Errorf("offers lookup = %d, slug %q, response %s", response.Code, fixture.offerSlug, response.Body)
+	}
+
+	fixture.offers = nil
 	response = httptest.NewRecorder()
-	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/products/unknown", nil))
-	if response.Code != http.StatusNotFound {
-		t.Errorf("missing active product = %d, want 404: %s", response.Code, response.Body)
+	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/products/demo/offers", nil))
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || body.Offers == nil || len(body.Offers) != 0 {
+		t.Errorf("empty offers = %d %s, want 200 with an empty array", response.Code, response.Body)
 	}
 }

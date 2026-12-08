@@ -20,19 +20,3 @@ export async function listProducts(state: CatalogState) {
     return null;
   }
 }
-
-export async function getProduct(slug: string) {
-  try {
-    const { data, response } = await createServerApiClient().GET(
-      "/v1/products/{slug}",
-      { params: { path: { slug } } },
-    );
-    if (response.status === 404 || response.status === 422) {
-      return { status: "missing" } as const;
-    }
-    if (data) return { status: "ready", product: data } as const;
-  } catch {
-    // Keep service failures distinct from unavailable product slugs.
-  }
-  return { status: "unavailable" } as const;
-}

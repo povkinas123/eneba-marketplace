@@ -25,9 +25,10 @@ var (
 	demoSellers            = []struct {
 		seller snapshot.Seller
 		margin int64
+		rating int
 	}{
-		{seller: snapshot.Seller{Slug: snapshot.ExtraSellerA, Name: "Demo Seller A"}, margin: 100},
-		{seller: snapshot.Seller{Slug: snapshot.ExtraSellerB, Name: "Demo Seller B"}, margin: 200},
+		{seller: snapshot.Seller{Slug: snapshot.ExtraSellerA, Name: "Demo Seller A"}, margin: 100, rating: 480},
+		{seller: snapshot.Seller{Slug: snapshot.ExtraSellerB, Name: "Demo Seller B"}, margin: 200, rating: 495},
 	}
 )
 
@@ -86,13 +87,16 @@ func upsertProducts(ctx context.Context, tx pgx.Tx, products []snapshot.Product)
 		}
 		var id uuid.UUID
 		err := tx.QueryRow(ctx, `
-			INSERT INTO catalog.products (slug, name, platform, region, image_url, kind, active)
-			VALUES ($1, $2, $3, $4, $5, $6, true)
+			INSERT INTO catalog.products (slug, name, platform, region, image_url, kind, active, description, activation_steps)
+			VALUES ($1, $2, $3, $4, $5, $6, true, $7, COALESCE($8::text[], '{}'))
 			ON CONFLICT (slug) DO UPDATE SET
 				name = EXCLUDED.name, platform = EXCLUDED.platform, region = EXCLUDED.region,
-				image_url = EXCLUDED.image_url, kind = EXCLUDED.kind, active = EXCLUDED.active
+				image_url = EXCLUDED.image_url, kind = EXCLUDED.kind, active = EXCLUDED.active,
+				description = COALESCE(EXCLUDED.description, products.description),
+				activation_steps = COALESCE($8::text[], products.activation_steps)
 			RETURNING id
-		`, product.Slug, product.Name, product.Platform, strings.Join(regionLabels, ", "), product.ImageURL, product.Kind).Scan(&id)
+		`, product.Slug, product.Name, product.Platform, strings.Join(regionLabels, ", "), product.ImageURL, product.Kind,
+			product.Description, product.ActivationSteps).Scan(&id)
 		if err != nil {
 			return nil, fmt.Errorf("upsert product %q: %w", product.Slug, err)
 		}
@@ -104,9 +108,29 @@ func upsertProducts(ctx context.Context, tx pgx.Tx, products []snapshot.Product)
 				return nil, fmt.Errorf("upsert genres for %q: %w", product.Slug, err)
 			}
 		}
+		if product.Gallery != nil {
+			if err := replaceProductImages(ctx, tx, id, product.Gallery); err != nil {
+				return nil, fmt.Errorf("replace gallery for %q: %w", product.Slug, err)
+			}
+		}
 		ids[product.Slug] = id
 	}
 	return ids, nil
+}
+
+func replaceProductImages(ctx context.Context, tx pgx.Tx, id uuid.UUID, images []snapshot.ProductImage) error {
+	if _, err := tx.Exec(ctx, "DELETE FROM catalog.product_images WHERE product_id = $1", id); err != nil {
+		return err
+	}
+	for index, image := range images {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO catalog.product_images (product_id, position, url, alt)
+			VALUES ($1, $2, $3, $4)
+		`, id, index+1, image.URL, image.Alt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func upsertProductRegions(ctx context.Context, tx pgx.Tx, id uuid.UUID, codes, labels []string) error {
@@ -151,11 +175,15 @@ func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, produc
 		sellers[seller.Slug] = id
 	}
 	for _, demo := range demoSellers {
-		id, err := upsertSeller(ctx, tx, demo.seller)
+		seller := demo.seller
+		if data.Source == snapshot.Synthetic {
+			seller.RatingHundredths = &demo.rating
+		}
+		id, err := upsertSeller(ctx, tx, seller)
 		if err != nil {
 			return err
 		}
-		sellers[demo.seller.Slug] = id
+		sellers[seller.Slug] = id
 	}
 
 	lowestPrices := make(map[string]int64, len(products))
@@ -183,10 +211,12 @@ func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, produc
 func upsertSeller(ctx context.Context, tx pgx.Tx, seller snapshot.Seller) (uuid.UUID, error) {
 	var id uuid.UUID
 	err := tx.QueryRow(ctx, `
-		INSERT INTO catalog.sellers (slug, name) VALUES ($1, $2)
-		ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name
+		INSERT INTO catalog.sellers (slug, name, rating_hundredths) VALUES ($1, $2, $3)
+		ON CONFLICT (slug) DO UPDATE SET
+			name = EXCLUDED.name,
+			rating_hundredths = COALESCE(EXCLUDED.rating_hundredths, sellers.rating_hundredths)
 		RETURNING id
-	`, seller.Slug, seller.Name).Scan(&id)
+	`, seller.Slug, seller.Name, seller.RatingHundredths).Scan(&id)
 	if err != nil {
 		return uuid.Nil, fmt.Errorf("upsert seller %q: %w", seller.Slug, err)
 	}
