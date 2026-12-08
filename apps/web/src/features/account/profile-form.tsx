@@ -157,7 +157,9 @@ export function ProfileForm({
               className="min-h-11"
               variant="ghost"
               disabled={busy}
-              onClick={() => setEditing(false)}
+              onClick={() => {
+                setEditing(false);
+              }}
             >
               Cancel
             </Button>

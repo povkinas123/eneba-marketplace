@@ -67,7 +67,8 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
   await displayName.fill("   ");
   const save = page.getByRole("button", { name: "Save profile" });
   await save.click();
-  await expect(page.getByRole("alert")).toContainText(
+  const details = page.getByRole("region", { name: "Personal details" });
+  await expect(details.getByRole("alert")).toContainText(
     "Enter a display name of 1 to 100 characters.",
   );
   await checkAccessibility(page, "Profile editor with a validation error");
