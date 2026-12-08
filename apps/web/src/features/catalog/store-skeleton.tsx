@@ -27,10 +27,26 @@ export function StoreResultsSkeleton() {
 }
 
 export function StoreLoading({ title = "Store" }: { title?: string } = {}) {
+  const guided = title === "Store";
   return (
-    <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-gutter py-6 sm:px-6 sm:py-10">
-      <h1 className="text-display font-bold">{title}</h1>
-      <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]">
+    <main
+      className={`mx-auto grid w-full max-w-7xl flex-1 content-start px-gutter sm:px-6 ${guided ? "gap-4 pt-6 pb-10 sm:pt-8 sm:pb-15" : "gap-6 py-6 sm:py-10"}`}
+    >
+      <h1
+        className={`text-display font-bold ${guided ? "tracking-tight" : ""}`}
+      >
+        {title}
+      </h1>
+      {guided && (
+        <div className="mb-2 flex gap-2 sm:mb-3" aria-hidden="true">
+          <Skeleton className="h-11 w-29 rounded-pill" />
+          <Skeleton className="h-11 w-20 rounded-pill" />
+          <Skeleton className="h-11 w-24 rounded-pill" />
+        </div>
+      )}
+      <div
+        className={`grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] ${guided ? "" : "xl:grid-cols-[15rem_minmax(0,1fr)]"}`}
+      >
         <Skeleton className="hidden h-96 lg:block" />
         <StoreResultsSkeleton />
       </div>

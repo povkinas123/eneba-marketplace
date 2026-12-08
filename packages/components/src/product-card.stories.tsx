@@ -31,3 +31,14 @@ export const Available: Story = {
 export const SoldOut: Story = {
   args: { variant: "sold-out" },
 };
+
+export const Compact: Story = {
+  args: {
+    layout: "compact",
+    title: "Orbit Odyssey Gift Card · €20",
+    platform: "Gift Card",
+    href: "#gift-card",
+    badge: <Badge tone="accent">Gift card</Badge>,
+    price: { amount: "€20.00", prefix: "From" },
+  },
+};

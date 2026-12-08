@@ -47,6 +47,7 @@ export function StoreResults({
               data-store-product={product.slug}
             >
               <ProductCard
+                layout={searchQuery === undefined ? "compact" : "default"}
                 title={product.name}
                 href={productPath(product.slug)}
                 platform={product.platform}
@@ -58,7 +59,11 @@ export function StoreResults({
                 }
                 badge={
                   product.type === "gift_card" ? (
-                    <Badge>Gift card</Badge>
+                    <Badge
+                      tone={searchQuery === undefined ? "accent" : "neutral"}
+                    >
+                      Gift card
+                    </Badge>
                   ) : undefined
                 }
                 price={

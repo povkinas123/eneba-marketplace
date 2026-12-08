@@ -48,6 +48,12 @@ The project uses its own theme, banner artwork, and catalog data. The block desi
 | `new_releases` | Upcoming games discovery section | Product cards for already released titles, ordered by editorial release date. |
 | `category_tiles` | Categories grid | Tiles for the enabled storefront collections. |
 
+## Store page
+
+The store pairs a four-column grid on wide screens with a filter sidebar. Platform and region are open by default. Price, genre, and type use disclosures. On mobile, the grid uses two columns and the filters open in a bottom drawer. Each card shows the platform, activation region, and starting price or sold-out status. Gift cards carry a badge on the artwork.
+
+The All products, Games, and Gift cards shortcuts share the URL-backed type filter with the sidebar and drawer. Changing the type keeps the other filters and sort order and returns to the first results page.
+
 ## Product page
 
 The product page adapts the reference's gallery and details columns, elevated featured offer, and full-width seller comparison to the project theme. On mobile the gallery, compatibility details, and seller rows stack. The best available offer is featured and identified in the comparison. Each row shows seller rating, units sold, price, and available stock.

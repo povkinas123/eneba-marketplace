@@ -73,3 +73,27 @@ export const SelectedWithControls: Story = {
     actions: <Button variant="secondary">Clear filters</Button>,
   },
 };
+
+export const CollapsedPrice: Story = {
+  args: {
+    heading: "Filters",
+    groups: [
+      ...meta.args.groups,
+      {
+        id: "price",
+        label: "Price",
+        content: <Input label="Maximum price" type="number" min={0} />,
+        defaultOpen: false,
+      },
+    ],
+  },
+  play: async ({ canvas, userEvent }) => {
+    const price = canvas.getByRole("button", { name: "Price" });
+    await expect(price).toHaveAttribute("aria-expanded", "false");
+    price.focus();
+    await userEvent.keyboard("{Enter}");
+    await expect(
+      canvas.getByRole("spinbutton", { name: "Maximum price" }),
+    ).toBeVisible();
+  },
+};

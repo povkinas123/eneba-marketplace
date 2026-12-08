@@ -11,8 +11,13 @@ const cardStyles = cva(
         default: "",
         "sold-out": "bg-surface-raised",
       },
+      layout: {
+        default: "",
+        compact:
+          "relative hover:border-control focus-within:ring-2 focus-within:ring-focus",
+      },
     },
-    defaultVariants: { variant: "default" },
+    defaultVariants: { variant: "default", layout: "default" },
   },
 );
 
@@ -44,18 +49,20 @@ export function ProductCard({
   statusLabel = "Sold out",
   actions,
   variant,
+  layout,
   className,
 }: ProductCardProps) {
   const titleId = useId();
   const Heading = headingTags[headingLevel];
   const productDetails = [platform, region].filter(Boolean).join(" · ");
+  const compact = layout === "compact";
 
   return (
     <article
       aria-labelledby={titleId}
-      className={cn(cardStyles({ variant }), className)}
+      className={cn(cardStyles({ variant, layout }), className)}
     >
-      <div className="aspect-[8/5] overflow-hidden rounded-t-card bg-surface-raised">
+      <div className="relative aspect-[8/5] overflow-hidden rounded-t-card bg-surface-raised">
         {image ? (
           <img
             src={image.src}
@@ -70,14 +77,33 @@ export function ProductCard({
             className="h-full bg-linear-to-br from-accent to-surface-raised"
           />
         )}
+        {compact && badge != null && (
+          <div className="absolute bottom-2 left-2">{badge}</div>
+        )}
       </div>
-      <div className="flex grow flex-col items-start gap-2 p-4">
-        {badge != null && <div>{badge}</div>}
-        <Heading id={titleId} className="text-title font-bold wrap-break-word">
+      <div
+        className={cn(
+          "flex grow flex-col items-start gap-2",
+          compact ? "p-2.5 sm:p-4" : "p-4",
+        )}
+      >
+        {!compact && badge != null && <div>{badge}</div>}
+        <Heading
+          id={titleId}
+          className={cn(
+            "font-bold wrap-break-word",
+            compact ? "text-sm leading-snug sm:text-body" : "text-title",
+          )}
+        >
           {href ? (
             <a
               href={href}
-              className="rounded-control underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+              className={cn(
+                "rounded-control underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+                compact &&
+                  actions == null &&
+                  "after:absolute after:inset-0 after:content-['']",
+              )}
             >
               {title}
             </a>
