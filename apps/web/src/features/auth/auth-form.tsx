@@ -307,7 +307,9 @@ export function AuthForm({
                     passwordVisible ? "Hide password" : "Show password"
                   }
                   aria-controls={passwordId}
-                  onClick={() => setPasswordVisible(!passwordVisible)}
+                  onClick={() => {
+                    setPasswordVisible((visible) => !visible);
+                  }}
                   className="absolute inset-y-0 end-px min-w-14 rounded-control px-2 text-caption text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-focus"
                 >
                   {passwordVisible ? "Hide" : "Show"}
