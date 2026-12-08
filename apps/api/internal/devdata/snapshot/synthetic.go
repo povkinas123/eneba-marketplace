@@ -1,6 +1,9 @@
 package snapshot
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 const ProductsPerCategory = 80
 
@@ -51,17 +54,21 @@ func NewSynthetic() Snapshot {
 	for _, category := range Categories() {
 		block := HomeBlock{Slug: "demo-" + category.Slug, Title: category.Title}
 		for index := range ProductsPerCategory {
+			title := titles[index%len(titles)]
+			artFile := "cover.webp"
 			product := Product{
 				Slug: fmt.Sprintf("demo-%s-%02d", category.Slug, index+1),
-				Name: fmt.Sprintf("%s · %s", titles[index%len(titles)], editions[index/len(titles)]),
+				Name: fmt.Sprintf("%s · %s", title, editions[index/len(titles)]),
 				Kind: "game", Platform: category.Platform,
 				Regions: []Region{regions[index%len(regions)]},
 			}
 			price := int64(499 + index*53)
 			if category.Slug == "gift-cards" {
 				value := denominations[index%len(denominations)]
+				title = titles[index/len(denominations)]
+				artFile = "gift-card.webp"
 				product.Kind, product.Platform = "gift_card", "Gift Card"
-				product.Name = fmt.Sprintf("%s Gift Card · €%d", titles[index/len(denominations)], value)
+				product.Name = fmt.Sprintf("%s Gift Card · €%d", title, value)
 				price = int64(value * 100)
 			} else {
 				product.Genres = []Genre{genres[index%len(genres)]}
@@ -69,8 +76,11 @@ func NewSynthetic() Snapshot {
 					product.Genres = append(product.Genres, genres[(index+1)%len(genres)])
 				}
 			}
+			artDirectory := strings.ReplaceAll(strings.ToLower(title), " ", "-")
+			imageURL := "/seed/products/" + artDirectory + "/" + artFile
+			product.ImageURL = &imageURL
 			if product.Slug == "demo-nintendo-01" {
-				addOrbitWorkshopDetails(&product)
+				addOrbitWorkshopDetails(&product, imageURL)
 			}
 			offer := Offer{ProductSlug: product.Slug, SellerSlug: "demo-store", PriceCents: price}
 			if product.Kind == "game" && index%5 == 0 {
@@ -89,10 +99,8 @@ func NewSynthetic() Snapshot {
 	return value
 }
 
-func addOrbitWorkshopDetails(product *Product) {
-	cover := "/seed/products/orbit-workshop/cover.webp"
+func addOrbitWorkshopDetails(product *Product, cover string) {
 	description := "Run a repair station above a distant world. Rebuild damaged ships, organize your tools, and keep the orbital workshop running as new jobs arrive."
-	product.ImageURL = &cover
 	product.Description = &description
 	product.Gallery = []ProductImage{
 		{URL: cover, Alt: "An orbital workshop above a planet"},

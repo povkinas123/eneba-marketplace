@@ -32,6 +32,24 @@ test("serves catalog data from home through product detail @smoke", async ({
   ).toBeVisible();
 });
 
+test("renders artwork for game editions and gift cards @smoke", async ({
+  page,
+}) => {
+  const products = [
+    ["demo-nintendo-02", "Mosslight Harbor · Standard", "cover"],
+    ["demo-gift-cards-11", "Mosslight Harbor Gift Card · €5", "gift-card"],
+  ] as const;
+  for (const [slug, name, image] of products) {
+    expect((await page.goto(`/p/${slug}`))?.status()).toBe(200);
+    const artwork = page.getByRole("img", { name, exact: true });
+    await expect(artwork).toHaveAttribute(
+      "src",
+      `/seed/products/mosslight-harbor/${image}.webp`,
+    );
+    await expect(artwork).toHaveJSProperty("naturalWidth", 960);
+  }
+});
+
 test.describe("initial health document", () => {
   test.use({ javaScriptEnabled: false });
 
