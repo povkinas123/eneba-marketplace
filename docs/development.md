@@ -215,7 +215,7 @@ The homepage test reads the database layout, commits a reorder and disable, and 
 
 ### Cart verification
 
-Open Orbit Workshop from the seeded catalog, add Demo Seller A, and open the cart from the header. The unit price is €5.99. Set the quantity to two to see a €11.98 subtotal, reload to check persistence, then remove the line. Guest selections use the browser's `eneba:cart` record. Quotes go through the Next.js Server Action to Go. The Go integration suite exercises authenticated storage using injected test principals. [Cart architecture](architecture.md#cart)
+Open Orbit Workshop from the seeded catalog, add Demo Seller A, and open the cart from the header. The unit price is €5.99. Use the quantity stepper to reach two and check for a €11.98 subtotal. Reload to verify persistence, then remove the line. Check that the summary shows only fillable offers and links to the affected item when a stock limit blocks checkout. Guest selections use the browser's `eneba:cart` record. Quotes go through the Next.js Server Action to Go. The Go integration suite exercises authenticated storage using injected test principals. [Cart architecture](architecture.md#cart)
 
 ### Product revalidation and artwork
 

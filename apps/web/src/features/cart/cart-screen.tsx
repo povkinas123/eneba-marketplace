@@ -25,10 +25,32 @@ export function CartScreen() {
   }, [refreshQuote]);
 
   const loading = phase === "loading";
+  const count = lines.reduce((total, line) => total + line.quantity, 0);
+  const blockedOfferId = quote?.lines.find(
+    (line) => line.status !== "available",
+  )?.offerId;
+  const hasItems = lines.length > 0;
+  const showShoppingLink = hasItems || loading || Boolean(error);
   const pricedLines = new Map(quote?.lines.map((line) => [line.offerId, line]));
 
   return (
-    <>
+    <div className="grid gap-5">
+      <div className="grid gap-2">
+        {showShoppingLink && (
+          <Link
+            href="/store"
+            className="inline-flex min-h-11 w-fit items-center gap-2 rounded-control text-label font-semibold text-muted underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          >
+            <span aria-hidden="true">←</span> Continue shopping
+          </Link>
+        )}
+        <h1 className="text-display font-bold tracking-tight">Your cart</h1>
+        {hasItems && (
+          <p className="text-label text-muted">
+            {count} {count === 1 ? "item" : "items"}
+          </p>
+        )}
+      </div>
       {pendingGuestLines.length > 0 && (
         <Link
           href="/auth/complete?returnTo=%2Fcart"
@@ -53,9 +75,12 @@ export function CartScreen() {
           </Button>
         </div>
       )}
-      {lines.length > 0 ? (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
-          <ul aria-label="Cart items" className="grid gap-4">
+      {hasItems ? (
+        <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_minmax(16rem,30%)] md:gap-6">
+          <ul
+            aria-label="Cart items"
+            className="grid min-w-0 gap-3 [&_:is(a,button,input)]:scroll-mb-28 md:[&_:is(a,button,input)]:scroll-mb-6"
+          >
             {lines.map((intent) => (
               <CartLine
                 key={intent.offerId}
@@ -71,7 +96,11 @@ export function CartScreen() {
               />
             ))}
           </ul>
-          <OrderSummary quote={quote} pending={pending || loading} />
+          <OrderSummary
+            quote={quote}
+            pending={pending || loading || (!quote && !error)}
+            blockedOfferId={blockedOfferId}
+          />
         </div>
       ) : loading ? (
         <p role="status" className="text-body text-muted">
@@ -80,19 +109,19 @@ export function CartScreen() {
       ) : (
         <section
           aria-labelledby="empty-cart-title"
-          className="grid justify-items-start gap-3 rounded-card border border-border bg-surface p-5 sm:p-6"
+          className="grid justify-items-center gap-3 rounded-card border border-border bg-surface px-5 py-12 text-center sm:py-16"
         >
           <h2 id="empty-cart-title" className="text-title font-bold">
             Your cart is empty
           </h2>
           <Link
             href="/store"
-            className="inline-flex min-h-10 items-center rounded-control bg-primary px-4 text-label font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            className="inline-flex min-h-11 items-center rounded-control bg-primary px-4 text-label font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           >
             Continue shopping
           </Link>
         </section>
       )}
-    </>
+    </div>
   );
 }
