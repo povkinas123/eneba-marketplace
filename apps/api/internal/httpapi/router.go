@@ -7,7 +7,7 @@ import (
 )
 
 // New registers the routes and returns their OpenAPI contract.
-func New() (*chi.Mux, *huma.OpenAPI) {
+func New(home homeService) (*chi.Mux, *huma.OpenAPI) {
 	router := chi.NewRouter()
 	config := huma.DefaultConfig("Eneba API", "1.0.0")
 	config.OpenAPIPath = ""
@@ -16,5 +16,6 @@ func New() (*chi.Mux, *huma.OpenAPI) {
 	config.CreateHooks = nil
 	api := humachi.New(router, config)
 	registerHealth(api)
+	registerHome(api, home)
 	return router, api.OpenAPI()
 }
