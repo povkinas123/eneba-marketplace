@@ -14,6 +14,7 @@ Run Make and Moon commands from the repository root.
 | `make down` | — | Stop and remove the local Compose services. |
 | `make logs` | — | Follow Compose service logs while diagnosing local failures. |
 | `make migrate` | — | Apply embedded Goose migrations to the current Compose project's Postgres. |
+| `make seed` | — | Load the committed catalog snapshot into migrated local Postgres. |
 | `make db-reset` | — | Recreate the current Compose project's Postgres data volume and apply migrations. |
 | `make lint` | `moon run :lint repo:format-check` | Check TypeScript and Go source, formatting, and feature boundaries. |
 | `make typecheck` | `moon run :typecheck` | Generate Next.js route types and typecheck the web, API client, and browser suite. |

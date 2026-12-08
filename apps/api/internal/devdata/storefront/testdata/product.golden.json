@@ -1,0 +1,44 @@
+{
+  "Next": "",
+  "Products": [
+    {
+      "ShortID": "demo2",
+      "Product": {
+        "slug": "gift-card-demo",
+        "name": "Demo Wallet Gift Card",
+        "kind": "gift_card",
+        "platform": "Steam Gift Card",
+        "regions": [
+          {
+            "code": "europe",
+            "name": "Europe"
+          },
+          {
+            "code": "lt",
+            "name": "Lithuania"
+          }
+        ],
+        "image_url": null,
+        "source_url": null
+      },
+      "Offers": [
+        {
+          "ID": "demo-second",
+          "Seller": {
+            "slug": "demo-outlet",
+            "name": "Demo Outlet"
+          },
+          "Offer": {
+            "product_slug": "gift-card-demo",
+            "seller_slug": "demo-outlet",
+            "price_cents": 2350,
+            "msrp_cents": null,
+            "promotional_price_cents": null,
+            "msrp_discount_percent": null,
+            "promotional_discount_percent": null
+          }
+        }
+      ]
+    }
+  ]
+}

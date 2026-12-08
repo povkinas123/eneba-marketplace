@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Synthetic product detail</title>
+  </head>
+  <body>
+    <script id="__APOLLO_STATE__" type="application/json">
+      {
+        "ROOT_QUERY": {
+          "__typename": "Query",
+          "product({\"context\":{\"country\":\"US\",\"language\":\"en\",\"region\":\"united-states\"},\"slug\":\"gift-card-demo\"})": {
+            "__ref": "Product::wrong"
+          },
+          "product({\"context\":{\"country\":\"LT\",\"language\":\"en\",\"region\":\"lithuania\"},\"slug\":\"gift-card-demo\"})": {
+            "__ref": "Product::demo2"
+          }
+        },
+        "Product::wrong": {
+          "shortId": "wrong",
+          "slug": "gift-card-demo",
+          "name": "Wrong context"
+        },
+        "Product::demo2": {
+          "shortId": "demo2",
+          "slug": "gift-card-demo",
+          "name": "Demo Wallet Gift Card",
+          "type": { "value": "GIFTCARD" },
+          "drm": { "slug": "steam-gift-card", "name": "Steam Gift Card" },
+          "regions": [
+            { "code": "EUROPE", "name": "Europe" },
+            { "code": "LT", "name": "Lithuania" },
+            { "code": "EUROPE", "name": "Europe" }
+          ],
+          "cover({\"width\":300})": {
+            "src": "https://outside.example/synthetic-cover.png"
+          },
+          "preferredAuction": { "__ref": "Auction::unnamed" },
+          "cheapestAuction": { "__ref": "Auction::not-eur" },
+          "auctions({\"first\":1})": {
+            "edges": [{ "node": { "__ref": "Auction::demo-second" } }]
+          }
+        },
+        "Auction::unnamed": {
+          "id": "unnamed-demo",
+          "price({\"currency\":\"EUR\"})": { "amount": 1800, "currency": "EUR" }
+        },
+        "Auction::not-eur": {
+          "id": "demo-wrong",
+          "merchant": { "slug": "demo-outlet", "displayname": "Demo Outlet" },
+          "price({\"currency\":\"EUR\"})": { "amount": 1900, "currency": "USD" }
+        },
+        "Auction::demo-second": {
+          "id": "demo-second",
+          "merchant": { "slug": "demo-outlet", "displayname": "Demo Outlet" },
+          "price({\"currency\":\"EUR\"})": {
+            "amount": 2350,
+            "currency": "EUR"
+          },
+          "msrp({\"currency\":\"EUR\"})": null,
+          "promotionalPrice({\"currency\":\"EUR\"})": null,
+          "msrpDiscountPercent": null,
+          "promotionalDiscountPercent": 102
+        }
+      }
+    </script>
+  </body>
+</html>

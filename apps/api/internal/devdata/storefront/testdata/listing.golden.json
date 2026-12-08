@@ -1,0 +1,53 @@
+{
+  "Next": "/store/games?platforms%5B%5D=steam&page=2",
+  "Products": [
+    {
+      "ShortID": "demo1",
+      "Product": {
+        "slug": "steam-orbit-cartographer",
+        "name": "Orbit Cartographer",
+        "kind": "game",
+        "platform": "Steam",
+        "regions": [
+          {
+            "code": "global",
+            "name": "Global"
+          }
+        ],
+        "image_url": "https://imgproxy.eneba.games/synthetic-cover.png",
+        "source_url": null
+      },
+      "Offers": [
+        {
+          "ID": "demo-first",
+          "Seller": {
+            "slug": "demo-key-seller",
+            "name": "Demo Key Seller"
+          },
+          "Offer": {
+            "product_slug": "steam-orbit-cartographer",
+            "seller_slug": "demo-key-seller",
+            "price_cents": 1200,
+            "msrp_cents": 1500,
+            "promotional_price_cents": 1000,
+            "msrp_discount_percent": 20,
+            "promotional_discount_percent": 16
+          }
+        }
+      ]
+    },
+    {
+      "ShortID": "demo-partial",
+      "Product": {
+        "slug": "steam-signal-operator",
+        "name": "Signal Operator",
+        "kind": "game",
+        "platform": "",
+        "regions": [],
+        "image_url": null,
+        "source_url": null
+      },
+      "Offers": []
+    }
+  ]
+}

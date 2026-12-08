@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <title>Synthetic store listing</title>
+    <link href="/store/games?platforms%5B%5D=steam&amp;page=2" rel="next" />
+  </head>
+  <body>
+    <script id="__APOLLO_STATE__" type="application/json">
+      {
+        "ROOT_QUERY": {
+          "__typename": "Query",
+          "search({\"context\":{\"country\":\"US\",\"language\":\"en\",\"region\":\"united-states\"},\"price\":{\"currency\":\"USD\"}})": {
+            "results": { "edges": [] }
+          },
+          "search({\"context\":{\"country\":\"LT\",\"language\":\"en\",\"region\":\"lithuania\"},\"price\":{\"currency\":\"EUR\"}})": {
+            "results": {
+              "edges": [
+                { "node": { "__ref": "Product::demo1" } },
+                { "node": { "__ref": "Product::partial" } },
+                { "node": { "__ref": "Product::removed" } },
+                { "node": { "__ref": "Product::unsupported" } }
+              ]
+            }
+          }
+        },
+        "Product::demo1": {
+          "shortId": "demo1",
+          "slug": "steam-orbit-cartographer",
+          "name": "Orbit Cartographer",
+          "type": { "value": "GAME" },
+          "drm": { "__ref": "DRM::steam" },
+          "regions": [
+            { "code": "GLOBAL", "name": "Global", "countryInclusive": true }
+          ],
+          "cover({\"width\":300})": {
+            "src": "https://imgproxy.eneba.games/synthetic-cover.png"
+          },
+          "preferredAuction": { "__ref": "Auction::demo-first" },
+          "cheapestAuction": { "__ref": "Auction::demo-first" },
+          "auctions({\"first\":1})": {
+            "edges": [{ "node": { "__ref": "Auction::demo-first" } }]
+          }
+        },
+        "Product::partial": {
+          "shortId": "demo-partial",
+          "slug": "steam-signal-operator",
+          "name": "Signal Operator",
+          "type": { "value": "GAME" }
+        },
+        "Product::unsupported": {
+          "shortId": "unsupported",
+          "slug": "demo-subscription",
+          "name": "Demo Subscription",
+          "type": { "value": "SUBSCRIPTION" },
+          "drm": { "__ref": "DRM::steam" },
+          "regions": [{ "code": "GLOBAL", "name": "Global" }]
+        },
+        "DRM::steam": { "slug": "steam", "name": "Steam" },
+        "Auction::demo-first": {
+          "id": "demo-first",
+          "merchant": { "__ref": "Merchant::demo" },
+          "stock": 7,
+          "isPreorder": false,
+          "price({\"currency\":\"DKK\"})": {
+            "amount": 3900,
+            "currency": "DKK"
+          },
+          "price({\"currency\":\"EUR\"})": {
+            "amount": 1200,
+            "currency": "EUR"
+          },
+          "msrp({\"currency\":\"EUR\"})": { "amount": 1500, "currency": "EUR" },
+          "promotionalPrice({\"currency\":\"EUR\"})": {
+            "amount": 1000,
+            "currency": "EUR"
+          },
+          "msrpDiscountPercent": 20,
+          "promotionalDiscountPercent": 16
+        },
+        "Merchant::demo": {
+          "slug": "demo-key-seller",
+          "displayname": "Demo Key Seller"
+        }
+      }
+    </script>
+  </body>
+</html>

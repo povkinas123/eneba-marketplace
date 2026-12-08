@@ -46,6 +46,8 @@ erDiagram
     CATALOG_PRODUCTS ||--o{ HOME_SECTION_PRODUCTS : featured_in
 ```
 
+The local seed populates catalog products, sellers, offers, and synthetic inventory. Home blocks map to sections and ordered product placements. The additive `home.banners` table stores ordered banner records. [Catalog snapshot ADR](adr/0010-local-catalog-snapshot.md)
+
 Each seller can publish one offer per catalog product. An offer has a price and can hold multiple individual license keys. Carts group quantities by offer, checkout attempts belong to the profile that owns the cart, and an attempt can create at most one order. Order lines retain the product name, seller name, and unit price at purchase.
 
 Home owns the `home` schema because section titles and placement order belong to storefront merchandising. A product can appear in several sections, each with a different position. Every placement references the original catalog product.

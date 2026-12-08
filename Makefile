@@ -1,4 +1,4 @@
-.PHONY: bootstrap dev up down logs migrate db-reset lint typecheck test \
+.PHONY: bootstrap dev up down logs migrate seed db-reset lint typecheck test \
 	test-integration migrations-check build generate generate-sqlc check-sqlc check-generated docs check smoke
 
 SQLC = proto run go -- -C apps/api run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
@@ -25,6 +25,9 @@ migrate:
 	docker compose up --detach --wait postgres
 	docker compose build api
 	docker compose run --rm --no-deps migrate
+
+seed:
+	proto run go -- -C apps/api run ./cmd/seed --snapshot ../../data/snapshot/catalog.json
 
 db-reset:
 	@set -eu; \
