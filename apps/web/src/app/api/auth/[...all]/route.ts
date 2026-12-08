@@ -1,15 +1,28 @@
+import {
+  listAccountSessions,
+  revokeAccountSession,
+} from "@/lib/auth/account-sessions";
 import { authOrigin, githubCredentials } from "@/lib/auth/config";
-import { getAuth } from "@/lib/auth/server";
+import { parseDisplayName } from "@/lib/auth/profile-name";
+import { getAuth, getAuthSession } from "@/lib/auth/server";
+import { parseUuid } from "@/lib/uuid";
 
 const authPath = "/api/auth";
-const readRoutes = new Set(["/get-session", "/jwks", "/verify-email"]);
+const readRoutes = new Set([
+  "/account-sessions",
+  "/get-session",
+  "/jwks",
+  "/verify-email",
+]);
 const writeRoutes = new Set([
   "/request-password-reset",
   "/reset-password",
+  "/revoke-account-session",
   "/send-verification-email",
   "/sign-in/email",
   "/sign-out",
   "/sign-up/email",
+  "/update-user",
 ]);
 
 function headersWithoutSecrets(response?: Response) {
@@ -21,7 +34,65 @@ function headersWithoutSecrets(response?: Response) {
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function bodyWithOnly(request: Request, key: string): Promise<unknown> {
+  const body: unknown = await request.json().catch(() => null);
+  return isRecord(body) && Object.keys(body).length === 1 ? body[key] : null;
+}
+
+function accountProblem(status: number, message: string) {
+  return Response.json(
+    { message },
+    { status, headers: headersWithoutSecrets() },
+  );
+}
+
+async function accountSessions(request: Request, path: string) {
+  try {
+    if (path === "/account-sessions") {
+      const sessions = await listAccountSessions(request.headers);
+      return sessions
+        ? Response.json({ sessions }, { headers: headersWithoutSecrets() })
+        : accountProblem(401, "Sign in to manage your sessions.");
+    }
+
+    const id = parseUuid(await bodyWithOnly(request, "sessionId"));
+    if (!id) return accountProblem(400, "Invalid session ID.");
+    switch (await revokeAccountSession(request.headers, id)) {
+      case "revoked":
+        return genericSuccess(headersWithoutSecrets());
+      case "unauthorized":
+        return accountProblem(401, "Sign in to manage your sessions.");
+      case "not-found":
+        return accountProblem(404, "Session not found.");
+      case "current":
+        return accountProblem(409, "Use sign out to end the current session.");
+      case "failed":
+        return accountProblem(503, "Sessions are unavailable.");
+    }
+  } catch {
+    return accountProblem(503, "Sessions are unavailable.");
+  }
+}
+
+async function validatedProfileRequest(request: Request) {
+  const name = parseDisplayName(await bodyWithOnly(request, "name"));
+  if (!name)
+    return accountProblem(400, "Enter a display name of 1 to 100 characters.");
+  if (!(await getAuthSession(request.headers))) {
+    return accountProblem(401, "Sign in to update your profile.");
+  }
+
+  const headers = new Headers(request.headers);
+  headers.delete("Content-Length");
+  headers.set("Content-Type", "application/json");
+  return new Request(request.url, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ name }),
+  });
 }
 
 function isSameOriginWrite(request: Request) {
@@ -63,7 +134,15 @@ async function handle(request: Request) {
     );
   }
 
-  const response = await getAuth().handler(request);
+  if (path === "/account-sessions" || path === "/revoke-account-session") {
+    return await accountSessions(request, path);
+  }
+
+  const authRequest =
+    path === "/update-user" ? await validatedProfileRequest(request) : request;
+  if (authRequest instanceof Response) return authRequest;
+
+  const response = await getAuth().handler(authRequest);
   const headers = headersWithoutSecrets(response);
   const isJson = headers.get("content-type")?.includes("application/json");
   if (

@@ -21,13 +21,6 @@ type cartService interface {
 	MergeGuest(context.Context, uuid.UUID, uuid.UUID, []cart.Selection) ([]cart.Selection, error)
 }
 
-type cartProfileKey struct{}
-
-func cartProfile(ctx context.Context) uuid.UUID {
-	id, _ := ctx.Value(cartProfileKey{}).(uuid.UUID)
-	return id
-}
-
 type CartSelection struct {
 	OfferID  string `json:"offer_id" format:"uuid"`
 	Quantity int32  `json:"quantity" minimum:"1" maximum:"99"`
@@ -160,7 +153,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 			}
 			lines = append(lines, selection)
 		}
-		selections, err := service.MergeGuest(ctx, cartProfile(ctx), guestID, lines)
+		selections, err := service.MergeGuest(ctx, authenticatedProfile(ctx), guestID, lines)
 		return cartSelections(ctx, selections, err)
 	}, cartOperation(api, auth, "mergeGuestCart", "Merge guest cart selections", true, http.StatusConflict, http.StatusNotFound))
 
@@ -168,7 +161,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		if service == nil {
 			return nil, cartUnavailable()
 		}
-		selections, err := service.Selections(ctx, cartProfile(ctx))
+		selections, err := service.Selections(ctx, authenticatedProfile(ctx))
 		return cartSelections(ctx, selections, err)
 	}, cartOperation(api, auth, "getCart", "Get active cart selections", true))
 
@@ -180,7 +173,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		if err != nil {
 			return nil, err
 		}
-		selections, err := service.AddItem(ctx, cartProfile(ctx), selection)
+		selections, err := service.AddItem(ctx, authenticatedProfile(ctx), selection)
 		return cartSelections(ctx, selections, err)
 	}, cartOperation(api, auth, "addCartItem", "Add to a cart selection", true, http.StatusNotFound))
 
@@ -192,7 +185,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		if err != nil {
 			return nil, err
 		}
-		selections, err := service.UpdateItem(ctx, cartProfile(ctx), selection)
+		selections, err := service.UpdateItem(ctx, authenticatedProfile(ctx), selection)
 		return cartSelections(ctx, selections, err)
 	}, cartOperation(api, auth, "updateCartItem", "Set an absolute cart quantity", true, http.StatusNotFound))
 
@@ -204,7 +197,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		if err != nil {
 			return nil, err
 		}
-		selections, err := service.RemoveItem(ctx, cartProfile(ctx), id)
+		selections, err := service.RemoveItem(ctx, authenticatedProfile(ctx), id)
 		return cartSelections(ctx, selections, err)
 	}, cartOperation(api, auth, "removeCartItem", "Remove a cart selection", true))
 }
@@ -221,7 +214,7 @@ func cartOperation(api huma.API, auth Authentication, id, summary string, authen
 		})
 		if authenticated {
 			auth.protect(api, op)
-			op.Middlewares = append(op.Middlewares, auth.cartProfileMiddleware(api))
+			op.Middlewares = append(op.Middlewares, auth.profileMiddleware(api))
 		}
 	}
 }

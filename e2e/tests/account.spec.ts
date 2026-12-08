@@ -1,0 +1,198 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+import { followAuthLink, mailText, submitSignIn } from "./helpers/auth";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const fixtureKey = /DEMO-KEY-ORBIT-00[12]/;
+
+test.use({ trace: "off", screenshot: "off", video: "off" });
+
+async function signUpVerifiedShopper(
+  page: Page,
+  email: string,
+  password: string,
+) {
+  await page.goto("/sign-up");
+  await page.getByLabel("Name", { exact: true }).fill("Account Smoke Shopper");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(
+    page.getByText(/you’ll receive a verification link/),
+  ).toBeVisible();
+  await followAuthLink(
+    page,
+    await mailText(email, "Verify your email address"),
+    /^\/api\/auth\/verify-email$/,
+  );
+  await expect(
+    page.getByText("Email verified. You can now sign in."),
+  ).toBeVisible();
+}
+
+function seedAccount(email: string) {
+  execFileSync("make", ["seed-account"], {
+    cwd: root,
+    encoding: "utf8",
+    env: { ...process.env, ACCOUNT_FIXTURE_EMAIL: email },
+    timeout: 45_000,
+  });
+}
+
+async function checkAccessibility(page: Page, screen: string) {
+  const { violations } = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+    .analyze();
+  expect(
+    violations.map(({ id, nodes }) => ({
+      id,
+      targets: nodes.map(({ target }) => target),
+    })),
+    `${screen} accessibility violations`,
+  ).toEqual([]);
+}
+
+test("manages profile and sessions, then reveals and copies a purchased key", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const email = `account-${randomUUID()}@example.test`;
+  const password = `Account-${randomUUID()}`;
+
+  await signUpVerifiedShopper(page, email, password);
+  seedAccount(email);
+  await submitSignIn(page, email, password);
+
+  await expect(
+    page.getByRole("heading", { name: "Profile", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(email, { exact: true })).toBeVisible();
+  const displayName = page.getByLabel("Display name");
+  await displayName.fill("Updated Account Shopper");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText(/profile (saved|updated)/i)).toBeVisible();
+  await page.reload();
+  await expect(displayName).toHaveValue("Updated Account Shopper");
+  await checkAccessibility(page, "Profile");
+
+  const otherContext = await browser.newContext({ baseURL });
+  try {
+    const other = await otherContext.newPage();
+    await other.goto("/sign-in");
+    await submitSignIn(other, email, password);
+    await expect(other).toHaveURL(/\/account$/);
+
+    await page.getByRole("link", { name: "Sessions", exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: "Sessions", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("Current session", { exact: true }),
+    ).toBeVisible();
+    const revokeOther = page.getByRole("button", { name: /^Revoke session/ });
+    await expect(revokeOther).toHaveCount(1);
+
+    const sessionsResponse = await page.request.get(
+      "/api/auth/account-sessions",
+    );
+    expect(sessionsResponse.status()).toBe(200);
+    expect(sessionsResponse.headers()["cache-control"]).toContain("no-store");
+    expect((await sessionsResponse.text()).includes('"token"')).toBe(false);
+    await checkAccessibility(page, "Sessions");
+
+    await revokeOther.click();
+    await expect(revokeOther).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const session = await other.request.get("/api/auth/get-session");
+        return (await session.text()).trim() === "null";
+      })
+      .toBe(true);
+    await expect(
+      page.getByText("Current session", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await otherContext.close();
+  }
+
+  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Orders", exact: true }),
+  ).toBeVisible();
+  for (const status of ["Placed", "Fulfilled", "Cancelled"]) {
+    await expect(page.getByText(status, { exact: true })).toBeVisible();
+  }
+  await checkAccessibility(page, "Orders");
+
+  const fulfilled = page.getByRole("listitem").filter({ hasText: "Fulfilled" });
+  await fulfilled.getByRole("link", { name: /^View order/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Order details", exact: true }),
+  ).toBeVisible();
+  const orderPath = new URL(page.url()).pathname;
+  const detailResponse = await page.request.get(orderPath);
+  expect(fixtureKey.test(await detailResponse.text())).toBe(false);
+  await expect(
+    page.getByRole("button", { name: "Reveal key", exact: true }),
+  ).toHaveCount(2);
+  await expect(page.getByText(fixtureKey)).toHaveCount(0);
+  await checkAccessibility(page, "Order detail with hidden keys");
+
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const firstKey = page.getByRole("region", {
+    name: "License key 1",
+    exact: true,
+  });
+  await firstKey
+    .getByRole("button", { name: "Reveal key", exact: true })
+    .press("Enter");
+  const revealedCode = firstKey.getByText(fixtureKey);
+  await expect(revealedCode).toBeVisible();
+  await expect(
+    firstKey.getByRole("button", { name: "Hide key", exact: true }),
+  ).toBeFocused();
+  await checkAccessibility(page, "Order detail with a revealed key");
+  await firstKey.getByRole("button", { name: "Copy key", exact: true }).click();
+  await expect(firstKey.getByRole("status")).toContainText(
+    "Key copied to clipboard.",
+  );
+  expect(
+    await page.evaluate(
+      async (code) => {
+        const { clipboard } = navigator as Navigator & {
+          clipboard: { readText(): Promise<string> };
+        };
+        return (await clipboard.readText()) === code;
+      },
+      await revealedCode.textContent(),
+    ),
+  ).toBe(true);
+
+  await firstKey.getByRole("button", { name: "Hide key", exact: true }).click();
+  await expect(revealedCode).toHaveCount(0);
+  await firstKey
+    .getByRole("button", { name: "Reveal key", exact: true })
+    .click();
+  await expect(revealedCode).toBeVisible();
+  await page.reload();
+  await expect(revealedCode).toHaveCount(0);
+
+  await page.getByRole("link", { name: "My keys", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "My keys", exact: true }),
+  ).toBeVisible();
+  await checkAccessibility(page, "My keys");
+  const orderLinks = page.getByRole("link", { name: /^View key in order/ });
+  await expect(orderLinks).toHaveCount(2);
+  const target = await orderLinks.first().getAttribute("href");
+  expect(target).toMatch(new RegExp(`^${orderPath}#key-[a-f0-9-]+$`));
+  await orderLinks.first().click();
+  await expect(page).toHaveURL(/\/account\/orders\/[a-f0-9-]+#key-[a-f0-9-]+$/);
+  await expect(page.getByText(fixtureKey)).toHaveCount(0);
+});

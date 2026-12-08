@@ -10,12 +10,14 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	"eneba.local/monorepo/apps/api/internal/devdata/seed"
 	"eneba.local/monorepo/apps/api/internal/devdata/snapshot"
 	"eneba.local/monorepo/apps/api/internal/platform/db"
+	"eneba.local/monorepo/apps/api/internal/platform/keycipher"
 )
 
 const defaultSnapshotPath = "../../data/snapshot/catalog.json"
@@ -32,6 +34,7 @@ func main() {
 func run(ctx context.Context, args []string) error {
 	flags := flag.NewFlagSet("seed", flag.ContinueOnError)
 	path := flags.String("snapshot", defaultSnapshotPath, "path to the local catalog snapshot")
+	accountMode := flags.Bool("account", false, "seed demo orders for a verified local user")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -39,10 +42,22 @@ func run(ctx context.Context, args []string) error {
 		return fmt.Errorf("unexpected argument %q", flags.Arg(0))
 	}
 
-	data, err := snapshot.Read(*path)
+	var data snapshot.Snapshot
+	var cipher *keycipher.Cipher
+	var err error
+	email := strings.TrimSpace(os.Getenv("ACCOUNT_FIXTURE_EMAIL"))
+	if *accountMode {
+		if email == "" {
+			return errors.New("account fixtures require ACCOUNT_FIXTURE_EMAIL")
+		}
+		cipher, err = keycipher.New(os.Getenv(keycipher.Env))
+	} else {
+		data, err = snapshot.Read(*path)
+	}
 	if err != nil {
 		return err
 	}
+
 	config, err := db.LoadConfig()
 	if err != nil {
 		return err
@@ -66,6 +81,13 @@ func run(ctx context.Context, args []string) error {
 
 	seedCtx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
+	if *accountMode {
+		if err := seed.ApplyAccount(seedCtx, pool, email, cipher); err != nil {
+			return err
+		}
+		slog.Info("Local account fixtures complete")
+		return nil
+	}
 	if err := seed.Apply(seedCtx, pool, data); err != nil {
 		return err
 	}

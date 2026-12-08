@@ -1,7 +1,8 @@
-.PHONY: bootstrap dev up down logs migrate seed db-reset lint typecheck test \
+.PHONY: bootstrap dev up down logs migrate seed seed-account db-reset lint typecheck test \
 	test-integration migrations-check build generate generate-sqlc check-sqlc check-generated docs check smoke
 
 LOCAL_AUTH = ./scripts/with-local-auth.sh
+LOCAL_ORDERS = ./scripts/with-local-orders.sh
 SQLC = proto run go -- -C apps/api run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 
 bootstrap:
@@ -24,7 +25,7 @@ dev:
 		$(LOCAL_AUTH) proto run moon -- run web:dev api:dev
 
 up:
-	$(LOCAL_AUTH) docker compose up --build --wait
+	$(LOCAL_AUTH) $(LOCAL_ORDERS) docker compose up --build --wait
 
 down:
 	docker compose down
@@ -39,6 +40,9 @@ migrate:
 
 seed:
 	proto run go -- -C apps/api run ./cmd/seed --snapshot ../../data/snapshot/catalog.json
+
+seed-account:
+	$(LOCAL_ORDERS) proto run go -- -C apps/api run ./cmd/seed --account
 
 db-reset:
 	@set -eu; \

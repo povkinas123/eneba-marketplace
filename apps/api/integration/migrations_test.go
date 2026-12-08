@@ -143,6 +143,7 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 		"checkout.attempts",
 		"orders.orders",
 		"orders.items",
+		"orders.key_reveal_audit",
 		"home.banners",
 		"home.bestseller_sales",
 		"home.home_blocks",

@@ -47,7 +47,7 @@ func TestCartJWTProtection(t *testing.T) {
 	userID, profileID := uuid.New(), uuid.New()
 	fixture := &cartFixture{}
 	var resolved int
-	router, _ := New(nil, nil, nil, fixture, Authentication{
+	router, _ := New(nil, nil, nil, fixture, nil, Authentication{
 		VerifyToken: verifier.Verify,
 		ResolveProfile: func(ctx context.Context, got uuid.UUID) (uuid.UUID, error) {
 			resolved++

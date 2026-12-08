@@ -103,6 +103,18 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/postgres/init.sql
 proto run go -- -C apps/api run ./cmd/api migrate up
 ```
 
+### Account fixtures
+
+Start the local stack with `make up`, then sign up and verify a local account using Mailpit. Load synthetic orders for that account in the migrated local PostgreSQL database.
+
+```sh
+make seed-account ACCOUNT_FIXTURE_EMAIL=shopper@example.test
+```
+
+Open Orders from the account navigation. The fixtures include placed, fulfilled, and cancelled orders. The fulfilled order has two synthetic keys for the reveal and copy flow. The fixture command targets the selected verified account, reuses deterministic IDs, and leaves regular catalog seeding separate.
+
+The local startup and fixture commands share the ignored `.env.orders.local` encryption key file. For deployment, supply `ORDER_KEYS_SECRET` to Go from the secret store. Retain the same key while stored ciphertext uses it. [Account architecture](architecture.md#account-and-orders)
+
 ## Checks and contract updates
 
 ```sh

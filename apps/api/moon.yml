@@ -5,7 +5,7 @@ layer: application
 
 tasks:
   dev:
-    command: ["go", "run", "./cmd/api"]
+    command: ["../../scripts/with-local-orders.sh", "go", "run", "./cmd/api"]
     preset: server
   lint:
     checks:

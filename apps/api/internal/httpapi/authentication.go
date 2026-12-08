@@ -38,7 +38,14 @@ func (auth Authentication) protect(api huma.API, op *huma.Operation) {
 	})
 }
 
-func (auth Authentication) cartProfileMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
+type profileContextKey struct{}
+
+func authenticatedProfile(ctx context.Context) uuid.UUID {
+	id, _ := ctx.Value(profileContextKey{}).(uuid.UUID)
+	return id
+}
+
+func (auth Authentication) profileMiddleware(api huma.API) func(huma.Context, func(huma.Context)) {
 	return func(ctx huma.Context, next func(huma.Context)) {
 		if auth.ResolveProfile == nil {
 			writeAuthError(api, ctx, http.StatusServiceUnavailable, "Account data is unavailable")
@@ -54,7 +61,7 @@ func (auth Authentication) cartProfileMiddleware(api huma.API) func(huma.Context
 			writeAuthError(api, ctx, http.StatusServiceUnavailable, "Account data is unavailable")
 			return
 		}
-		next(huma.WithValue(ctx, cartProfileKey{}, profileID))
+		next(huma.WithValue(ctx, profileContextKey{}, profileID))
 	}
 }
 
