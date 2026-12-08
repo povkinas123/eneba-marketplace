@@ -14,7 +14,7 @@ const templates: Array<{ template: EmailTemplate; label: string }> = [
   },
   {
     template: { kind: "order-delivered", orderId: "order-1", url: link },
-    label: "View your account",
+    label: "View order and keys",
   },
 ];
 

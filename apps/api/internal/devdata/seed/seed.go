@@ -4,11 +4,13 @@ package seed
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"eneba.local/monorepo/apps/api/internal/devdata/snapshot"
+	"eneba.local/monorepo/apps/api/internal/platform/keycipher"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,7 +35,10 @@ var (
 )
 
 // Apply validates and loads the snapshot in one transaction on a migrated database.
-func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot) error {
+func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, cipher *keycipher.Cipher) error {
+	if cipher == nil {
+		return errors.New("catalog seed requires key encryption")
+	}
 	if err := data.Validate(); err != nil {
 		return fmt.Errorf("validate seed snapshot: %w", err)
 	}
@@ -50,7 +55,7 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot) erro
 		if err != nil {
 			return err
 		}
-		if err := upsertOffers(ctx, tx, data, products); err != nil {
+		if err := upsertOffers(ctx, tx, data, products, cipher); err != nil {
 			return err
 		}
 		if data.Source == snapshot.Synthetic {
@@ -165,7 +170,7 @@ func upsertProductGenres(ctx context.Context, tx pgx.Tx, id uuid.UUID, genres []
 	return err
 }
 
-func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, products map[string]uuid.UUID) error {
+func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, products map[string]uuid.UUID, cipher *keycipher.Cipher) error {
 	sellers := make(map[string]uuid.UUID, len(data.Sellers)+len(demoSellers))
 	for _, seller := range data.Sellers {
 		id, err := upsertSeller(ctx, tx, seller)
@@ -192,7 +197,7 @@ func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, produc
 		if lowest, present := lowestPrices[offer.ProductSlug]; !present || price < lowest {
 			lowestPrices[offer.ProductSlug] = price
 		}
-		if err := upsertOffer(ctx, tx, products[offer.ProductSlug], sellers[offer.SellerSlug], price, offer.MSRPCents, offer.ProductSlug+"/"+offer.SellerSlug); err != nil {
+		if err := upsertOffer(ctx, tx, products[offer.ProductSlug], sellers[offer.SellerSlug], price, offer.MSRPCents, offer.ProductSlug+"/"+offer.SellerSlug, cipher); err != nil {
 			return fmt.Errorf("upsert offer for %q from %q: %w", offer.ProductSlug, offer.SellerSlug, err)
 		}
 	}
@@ -200,7 +205,7 @@ func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, produc
 		lowest := lowestPrices[product.Slug]
 		for _, demo := range demoSellers {
 			price := lowest + demo.margin
-			if err := upsertOffer(ctx, tx, products[product.Slug], sellers[demo.seller.Slug], price, nil, product.Slug+"/"+demo.seller.Slug); err != nil {
+			if err := upsertOffer(ctx, tx, products[product.Slug], sellers[demo.seller.Slug], price, nil, product.Slug+"/"+demo.seller.Slug, cipher); err != nil {
 				return fmt.Errorf("upsert demo offer for %q from %q: %w", product.Slug, demo.seller.Slug, err)
 			}
 		}
@@ -223,7 +228,7 @@ func upsertSeller(ctx context.Context, tx pgx.Tx, seller snapshot.Seller) (uuid.
 	return id, nil
 }
 
-func upsertOffer(ctx context.Context, tx pgx.Tx, productID, sellerID uuid.UUID, price int64, msrp *int64, inventoryIdentity string) error {
+func upsertOffer(ctx context.Context, tx pgx.Tx, productID, sellerID uuid.UUID, price int64, msrp *int64, inventoryIdentity string, cipher *keycipher.Cipher) error {
 	var offerID uuid.UUID
 	if err := tx.QueryRow(ctx, `
 		INSERT INTO catalog.offers (product_id, seller_id, price_cents, msrp_cents, active)
@@ -237,13 +242,19 @@ func upsertOffer(ctx context.Context, tx pgx.Tx, productID, sellerID uuid.UUID, 
 
 	for slot := 1; slot <= inventoryPerOffer; slot++ {
 		id := uuid.NewSHA1(demoInventoryNamespace, []byte(inventoryIdentity+"/"+strconv.Itoa(slot)))
-		// Test inventory exercises stock state. The payload is a non-redeemable marker.
+		code := "DEMO-CHECKOUT-" + strings.ToUpper(strings.ReplaceAll(id.String(), "-", ""))
+		sealed, err := cipher.Seal(id, code)
+		if err != nil {
+			return fmt.Errorf("seal synthetic inventory: %w", err)
+		}
 		marker := sha256.Sum256([]byte("eneba.local/dev-seed/inventory/" + id.String()))
 		if _, err := tx.Exec(ctx, `
 			INSERT INTO catalog.keys (id, offer_id, ciphertext) VALUES ($1, $2, $3)
-			ON CONFLICT (id) DO NOTHING
-		`, id, offerID, marker[:]); err != nil {
-			return fmt.Errorf("insert synthetic inventory: %w", err)
+			ON CONFLICT (id) DO UPDATE SET ciphertext = EXCLUDED.ciphertext
+			WHERE catalog.keys.offer_id = EXCLUDED.offer_id
+			  AND catalog.keys.status = 'available' AND catalog.keys.ciphertext = $4
+		`, id, offerID, sealed, marker[:]); err != nil {
+			return fmt.Errorf("upsert synthetic inventory: %w", err)
 		}
 	}
 	return nil

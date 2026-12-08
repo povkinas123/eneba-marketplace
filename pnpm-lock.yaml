@@ -201,6 +201,12 @@ catalogs:
     '@storybook/react-vite':
       specifier: 10.6.10
       version: 10.6.10
+    '@stripe/react-stripe-js':
+      specifier: 8.0.0
+      version: 8.0.0
+    '@stripe/stripe-js':
+      specifier: 10.5.0
+      version: 10.5.0
     '@tailwindcss/postcss':
       specifier: 4.3.5
       version: 4.3.5
@@ -371,6 +377,12 @@ importers:
       '@repo/components':
         specifier: workspace:*
         version: link:../../packages/components
+      '@stripe/react-stripe-js':
+        specifier: 'catalog:'
+        version: 8.0.0(@stripe/stripe-js@10.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@stripe/stripe-js':
+        specifier: 'catalog:'
+        version: 10.5.0
       better-auth:
         specifier: 'catalog:'
         version: 1.7.30(next@16.5.1(@babel/core@7.29.17(supports-color@10.2.2))(@playwright/test@1.65.2)(@types/node@26.6.11)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(pg@8.23.1)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vitest@5.1.2)
@@ -2086,6 +2098,17 @@ packages:
         optional: true
       typescript:
         optional: true
+
+  '@stripe/react-stripe-js@8.0.0':
+    resolution: {integrity: sha512-8ygdInpm78TRcndxOtz1jCncXcqwrIDfS18G+WHDC2oIePVyrDqUlKqKe+1nC947E2j3C0mPI6Ilbsxd6UNHIA==}
+    peerDependencies:
+      '@stripe/stripe-js': '>=10.3.0 <11.0.0'
+      react: '>=16.8.0 <20.0.0'
+      react-dom: '>=16.8.0 <20.0.0'
+
+  '@stripe/stripe-js@10.5.0':
+    resolution: {integrity: sha512-gqWxMPhiu7YcrQKFYbHsZr8m0Ws0kgp8Xtts55lzfCpfksnJVy/vVjF/o7H0RI3y5b9ldPi3aRrZWK4j8mpaag==}
+    engines: {node: '>=12.16'}
 
   '@swc/helpers@0.5.24':
     resolution: {integrity: sha512-6tcXo4kA8HgGO7AVmawB57RYi/piBPYVHVcO6dXjX+SZw8GoHmi262sp4v2Ha2kNP9Cx84qei27yT+fjS1lxgg==}
@@ -6315,6 +6338,15 @@ snapshots:
       typescript: 5.9.3
     transitivePeerDependencies:
       - supports-color
+
+  '@stripe/react-stripe-js@8.0.0(@stripe/stripe-js@10.5.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@stripe/stripe-js': 10.5.0
+      prop-types: 15.8.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+
+  '@stripe/stripe-js@10.5.0': {}
 
   '@swc/helpers@0.5.24': {}
 

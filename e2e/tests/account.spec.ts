@@ -3,35 +3,12 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { followAuthLink, mailText, submitSignIn } from "./helpers/auth";
+import { signUpVerifiedShopper, submitSignIn } from "./helpers/auth";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const fixtureKey = /DEMO-KEY-ORBIT-00[12]/;
 
 test.use({ trace: "off", screenshot: "off", video: "off" });
-
-async function signUpVerifiedShopper(
-  page: Page,
-  email: string,
-  password: string,
-) {
-  await page.goto("/sign-up");
-  await page.getByLabel("Name", { exact: true }).fill("Account Smoke Shopper");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel(/^Password/).fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(
-    page.getByText(/you’ll receive a verification link/),
-  ).toBeVisible();
-  await followAuthLink(
-    page,
-    await mailText(email, "Verify your email address"),
-    /^\/api\/auth\/verify-email$/,
-  );
-  await expect(
-    page.getByText("Email verified. You can now sign in."),
-  ).toBeVisible();
-}
 
 function seedAccount(email: string) {
   execFileSync("make", ["seed-account"], {
@@ -65,7 +42,7 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
   const email = `account-${randomUUID()}@example.test`;
   const password = `Account-${randomUUID()}`;
 
-  await signUpVerifiedShopper(page, email, password);
+  await signUpVerifiedShopper(page, email, password, "Account Smoke Shopper");
   seedAccount(email);
   await submitSignIn(page, email, password);
 

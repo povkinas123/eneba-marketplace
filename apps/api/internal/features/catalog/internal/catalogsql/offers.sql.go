@@ -27,7 +27,8 @@ CROSS JOIN LATERAL (
     FROM catalog.offers AS sold_offer
     JOIN orders.items AS item ON item.offer_id = sold_offer.id
     JOIN orders.orders AS sale ON sale.id = item.order_id
-    WHERE sold_offer.seller_id = seller.id AND sale.status IN ('placed', 'fulfilled')
+    JOIN checkout.attempts AS attempt ON attempt.id = sale.checkout_attempt_id
+    WHERE sold_offer.seller_id = seller.id AND attempt.status = 'completed' AND sale.status IN ('placed', 'fulfilled')
 ) AS history
 WHERE offer.product_id = $1 AND offer.active
 ORDER BY offer.price_cents, seller.slug, offer.id

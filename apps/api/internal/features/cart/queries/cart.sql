@@ -62,3 +62,10 @@ VALUES ($1, $2, $3);
 SELECT id FROM catalog.offers
 WHERE id = ANY(sqlc.arg(offer_ids)::uuid[])
 FOR KEY SHARE;
+
+-- name: HasPendingCheckout :one
+SELECT EXISTS (
+    SELECT 1 FROM checkout.attempts
+    WHERE profile_id = sqlc.arg(profile_id) AND status = 'pending'
+      AND payment_provider IS NOT NULL
+);

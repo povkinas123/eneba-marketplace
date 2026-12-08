@@ -115,6 +115,19 @@ Open Orders from the account navigation. The fixtures include placed, fulfilled,
 
 The local startup and fixture commands share the ignored `.env.orders.local` encryption key file. For deployment, supply `ORDER_KEYS_SECRET` to Go from the secret store. Retain the same key while stored ciphertext uses it. [Account architecture](architecture.md#account-and-orders)
 
+### Checkout and Stripe
+
+The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and choose Pay with test payment. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
+
+For real Stripe sandbox testing, export `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from your ignored local configuration. Use a separate Compose project and database from the fake flow. The helper starts the optional Stripe CLI listener and obtains the signing secret for Go.
+
+```sh
+./scripts/with-stripe-test.sh make up
+make seed
+```
+
+Use a Stripe test card to pay in the Payment Element. Configure deployed ingress access logs to omit the query string on `/checkout/complete`, where Stripe can append a client secret before the app redirects to a clean URL. GitHub's manual Stripe checkout workflow uses the corresponding sandbox credentials. The required browser suite exercises the fake provider and needs no Stripe account. [Stripe test cards](https://docs.stripe.com/testing) · [Checkout architecture](architecture.md#checkout)
+
 ## Checks and contract updates
 
 ```sh

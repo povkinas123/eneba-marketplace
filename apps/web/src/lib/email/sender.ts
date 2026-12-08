@@ -58,7 +58,8 @@ export async function sendOrderDelivered(
   orderId: string,
 ): Promise<void> {
   const origin = process.env.SITE_ORIGIN ?? "http://127.0.0.1:3000";
-  const url = new URL("/account", origin).href;
+  const url = new URL(`/account/orders/${encodeURIComponent(orderId)}`, origin)
+    .href;
   const email = await renderEmail({ kind: "order-delivered", orderId, url });
   await getSender().send({
     to,

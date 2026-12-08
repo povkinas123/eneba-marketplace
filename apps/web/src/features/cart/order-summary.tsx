@@ -1,4 +1,5 @@
 import { Price } from "@repo/components/price";
+import Link from "next/link";
 import type { CartQuote } from "./cart-types";
 import { formatCartPrice } from "./format";
 
@@ -31,6 +32,14 @@ export function OrderSummary({
             </span>
             <Price amount={formatCartPrice(quote.subtotalCents)} />
           </div>
+          {quote.lines.length > 0 && !pending && (
+            <Link
+              href="/checkout"
+              className="inline-flex min-h-10 items-center justify-center rounded-control bg-primary px-4 text-label font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            >
+              Checkout
+            </Link>
+          )}
           {quote.hasUnavailableLines && (
             <p className="text-caption text-muted">
               Offers that cannot fill the requested quantity are excluded from

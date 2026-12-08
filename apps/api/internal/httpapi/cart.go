@@ -175,7 +175,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		}
 		selections, err := service.AddItem(ctx, authenticatedProfile(ctx), selection)
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, auth, "addCartItem", "Add to a cart selection", true, http.StatusNotFound))
+	}, cartOperation(api, auth, "addCartItem", "Add to a cart selection", true, http.StatusNotFound, http.StatusConflict))
 
 	huma.Put(api, "/v1/cart/items/{offerId}", func(ctx context.Context, input *cartUpdateItemInput) (*cartSelectionsOutput, error) {
 		if service == nil {
@@ -187,7 +187,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		}
 		selections, err := service.UpdateItem(ctx, authenticatedProfile(ctx), selection)
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, auth, "updateCartItem", "Set an absolute cart quantity", true, http.StatusNotFound))
+	}, cartOperation(api, auth, "updateCartItem", "Set an absolute cart quantity", true, http.StatusNotFound, http.StatusConflict))
 
 	huma.Delete(api, "/v1/cart/items/{offerId}", func(ctx context.Context, input *cartItemPath) (*cartSelectionsOutput, error) {
 		if service == nil {
@@ -199,7 +199,7 @@ func registerCart(api huma.API, service cartService, auth Authentication) {
 		}
 		selections, err := service.RemoveItem(ctx, authenticatedProfile(ctx), id)
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, auth, "removeCartItem", "Remove a cart selection", true))
+	}, cartOperation(api, auth, "removeCartItem", "Remove a cart selection", true, http.StatusConflict))
 }
 
 func cartOperation(api huma.API, auth Authentication, id, summary string, authenticated bool, extraErrors ...int) func(*huma.Operation) {
@@ -240,7 +240,7 @@ func cartError(ctx context.Context, err error) error {
 		return huma.Error401Unauthorized("Sign in to access your cart")
 	case errors.Is(err, cart.ErrOfferNotFound):
 		return huma.Error404NotFound("Offer not found")
-	case errors.Is(err, cart.ErrGuestMergeConflict):
+	case errors.Is(err, cart.ErrGuestMergeConflict), errors.Is(err, cart.ErrCheckoutPending):
 		return huma.Error409Conflict(err.Error())
 	default:
 		slog.ErrorContext(ctx, "Cart operation failed", "error", err)

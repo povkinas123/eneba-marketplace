@@ -53,6 +53,10 @@ services:
     environment:
       <<: *database-environment
       API_ADDR: 0.0.0.0:8080
+      SITE_ORIGIN: ${SITE_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       AUTH_JWT_ISSUER: ${SITE_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-eneba-api}
       AUTH_JWKS_URL: http://web:3000/api/auth/jwks
@@ -76,6 +80,8 @@ services:
     environment:
       <<: *database-environment
       API_ORIGIN: http://api:8080
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-fake}
+      STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY:-}
       SITE_ORIGIN: ${SITE_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
       BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-eneba-api}
@@ -100,6 +106,23 @@ services:
       interval: 3s
       timeout: 2s
       retries: 10
+
+  stripe-cli:
+    image: stripe/stripe-cli:v1.51.0@sha256:f92a8017ca321945d7c4786bf6a75fe0790f3400bacc38ec9ee71c27664d3a16
+    profiles: [stripe]
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+    volumes:
+      - ./scripts/run-stripe-listener.sh:/usr/local/bin/run-stripe-listener:ro
+    entrypoint: ["/bin/sh", "/usr/local/bin/run-stripe-listener"]
+    healthcheck:
+      test: [CMD, test, -f, /tmp/stripe-listener-ready]
+      interval: 2s
+      timeout: 1s
+      retries: 20
 
 volumes:
   postgres_data:

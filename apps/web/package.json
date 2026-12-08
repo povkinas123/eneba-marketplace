@@ -9,6 +9,8 @@
     "kysely": "catalog:",
     "pg": "catalog:",
     "@repo/components": "workspace:*",
+    "@stripe/react-stripe-js": "catalog:",
+    "@stripe/stripe-js": "catalog:",
     "client-only": "catalog:",
     "next": "catalog:",
     "nuqs": "catalog:",

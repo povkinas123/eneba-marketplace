@@ -17,6 +17,7 @@ import (
 	"eneba.local/monorepo/apps/api/internal/features/account"
 	"eneba.local/monorepo/apps/api/internal/features/cart"
 	"eneba.local/monorepo/apps/api/internal/features/catalog"
+	"eneba.local/monorepo/apps/api/internal/features/checkout"
 	"eneba.local/monorepo/apps/api/internal/features/home"
 	"eneba.local/monorepo/apps/api/internal/features/home/blocks/bestsellers"
 	"eneba.local/monorepo/apps/api/internal/features/orders"
@@ -25,6 +26,7 @@ import (
 	"eneba.local/monorepo/apps/api/internal/platform/authn"
 	"eneba.local/monorepo/apps/api/internal/platform/db"
 	"eneba.local/monorepo/apps/api/internal/platform/keycipher"
+	"eneba.local/monorepo/apps/api/internal/platform/payments"
 )
 
 const defaultOpenAPIPath = "../../packages/api-client/openapi.json"
@@ -88,6 +90,18 @@ func serve() error {
 	}
 	defer pool.Close()
 
+	provider, err := paymentProvider(pool)
+	if err != nil {
+		return err
+	}
+	if provider != nil && orderCipher == nil {
+		return errors.New("payments require ORDER_KEYS_SECRET")
+	}
+	sender, err := deliverySender()
+	if err != nil {
+		return err
+	}
+
 	refreshDone := make(chan struct{})
 	go func() {
 		defer close(refreshDone)
@@ -102,13 +116,31 @@ func serve() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
+	orderStore := orders.NewStore(pool, orderCipher)
+	checkoutStore := checkout.NewStore(pool, provider, orderCipher, checkout.Transitions{
+		MarkFulfilled: orderStore.MarkFulfilled,
+		CancelPlaced:  orderStore.CancelPlaced,
+	}, sender)
+	checkoutRoutes := httpapi.Checkout{Service: checkoutStore}
+	if stripe, ok := provider.(*payments.Stripe); ok {
+		checkoutRoutes.StripeWebhook = stripe.WebhookHandler(checkoutStore.ProcessEvent)
+	}
+	checkoutDone := make(chan struct{})
+	go func() {
+		defer close(checkoutDone)
+		checkoutStore.Run(ctx, slog.Default())
+	}()
+	defer func() {
+		stop()
+		<-checkoutDone
+	}()
 	router, _ := httpapi.New(
 		home.NewService(pool), catalog.NewStore(pool), search.NewStore(pool), cart.NewStore(pool),
-		orders.NewStore(pool, orderCipher),
+		orderStore,
 		httpapi.Authentication{
 			VerifyToken:    verifier.Verify,
 			ResolveProfile: account.NewStore(pool).ResolveProfile,
-		},
+		}, checkoutRoutes,
 	)
 	server := &http.Server{
 		Addr:              addr,
