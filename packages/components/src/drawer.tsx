@@ -8,6 +8,7 @@ export type DrawerProps = {
   trigger: ReactElement;
   title: string;
   children: ReactNode;
+  side?: "right" | "bottom";
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   className?: string;
@@ -17,23 +18,33 @@ export function Drawer({
   trigger,
   title,
   children,
+  side = "right",
   open,
   onOpenChange,
   className,
 }: DrawerProps) {
+  const bottom = side === "bottom";
   return (
     <BaseDrawer.Root
       open={open}
       onOpenChange={onOpenChange}
-      swipeDirection="right"
+      swipeDirection={bottom ? "down" : "right"}
     >
       <BaseDrawer.Trigger render={trigger} />
       <BaseDrawer.Portal>
         <BaseDrawer.Backdrop className="fixed inset-0 z-40 bg-black/60 transition-opacity motion-reduce:transition-none data-ending-style:opacity-0 data-starting-style:opacity-0" />
-        <BaseDrawer.Viewport className="fixed inset-0 z-50 flex justify-end">
+        <BaseDrawer.Viewport
+          className={cn(
+            "fixed inset-0 z-50 flex",
+            bottom ? "items-end justify-center" : "justify-end",
+          )}
+        >
           <BaseDrawer.Popup
             className={cn(
-              "h-full w-full max-w-sm overflow-y-auto overscroll-contain border-l border-border bg-background text-foreground shadow-overlay transition-transform motion-reduce:transition-none data-ending-style:translate-x-full data-starting-style:translate-x-full",
+              "w-full overflow-y-auto overscroll-contain border-border bg-background text-foreground shadow-overlay transition-transform motion-reduce:transition-none",
+              bottom
+                ? "max-h-[85dvh] max-w-lg rounded-t-card border-t data-ending-style:translate-y-full data-starting-style:translate-y-full"
+                : "h-full max-w-sm border-l data-ending-style:translate-x-full data-starting-style:translate-x-full",
               className,
             )}
           >

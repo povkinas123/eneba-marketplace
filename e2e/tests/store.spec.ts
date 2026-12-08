@@ -89,14 +89,15 @@ test("dragging previews facet counts before committing a server render", async (
   const proxyRequests = catalogProxyRequests(page);
   await page.goto("/store?sort=price_desc");
   await expect(page.locator(products)).toHaveCount(24);
+  await page.getByRole("button", { name: "Price", exact: true }).click();
   const initialUrl = page.url();
   const initialProducts = await productIds(page);
+  const maximumThumb = page.locator('[data-range-thumb="maximum"]:visible');
+  await maximumThumb.scrollIntoViewIfNeeded();
   const minimum = await page
     .locator('[data-range-thumb="minimum"]:visible')
     .boundingBox();
-  const maximum = await page
-    .locator('[data-range-thumb="maximum"]:visible')
-    .boundingBox();
+  const maximum = await maximumThumb.boundingBox();
   if (!minimum || !maximum) throw new Error("Missing price range thumbs");
 
   const previews: Response[] = [];
@@ -157,6 +158,46 @@ test("dragging previews facet counts before committing a server render", async (
   ).toBe(true);
 });
 
+test("product type shortcuts share URL state with the filters", async ({
+  page,
+}) => {
+  await page.goto("/store?region=europe&sort=price_desc&page=2");
+  const types = page.getByRole("group", { name: "Product type" });
+  const gifts = types.getByRole("button", { name: "Gift cards" });
+  await expect(
+    types.getByRole("button", { name: "All products" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await gifts.click();
+  await expect(gifts).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => Object.fromEntries(new URL(page.url()).searchParams))
+    .toEqual({
+      region: "europe",
+      sort: "price_desc",
+      type: "gift_card",
+    });
+  await expect
+    .poll(async () => {
+      const ids = await productIds(page);
+      return (
+        ids.length > 0 && ids.every((id) => id?.startsWith("demo-gift-cards-"))
+      );
+    })
+    .toBe(true);
+
+  await page.reload();
+  await expect(gifts).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByRole("checkbox", { name: "Gift card", exact: true }),
+  ).toBeChecked();
+  await page.getByRole("button", { name: "Remove Gift card" }).click();
+  await expect(
+    types.getByRole("button", { name: "All products" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page).not.toHaveURL(/[?&]type=/);
+  await expect(page).toHaveURL(/[?&]region=europe(?:&|$)/);
+});
+
 test("only catalog facet reads are available through the proxy", async ({
   request,
 }) => {
@@ -194,6 +235,18 @@ for (const viewport of [
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
       await expect(open).toBeFocused();
+      await open.click();
+      await drawer
+        .getByRole("checkbox", { name: "Steam", exact: true })
+        .click();
+      await drawer.getByRole("button", { name: "Show 80 products" }).click();
+      await expect(drawer).toBeHidden();
+      await expect(
+        page.getByRole("button", { name: "Open filters (1)" }),
+      ).toBeFocused();
+      await expect(page.locator("[data-store-total]")).toHaveText(
+        "80 products",
+      );
     }
   });
 }

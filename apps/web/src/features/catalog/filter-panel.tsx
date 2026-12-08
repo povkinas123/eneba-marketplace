@@ -31,6 +31,8 @@ export function FilterPanel({
   onRangeCommit,
   onClear,
   hasFilters,
+  guided,
+  heading,
 }: {
   facets: CatalogFacets;
   selected: CatalogFilters;
@@ -46,6 +48,8 @@ export function FilterPanel({
   onRangeCommit: (range: PriceRange) => void;
   onClear: () => void;
   hasFilters: boolean;
+  guided: boolean;
+  heading?: string;
 }) {
   const groups = catalogFacets.map((group) => ({
     id: group,
@@ -55,54 +59,72 @@ export function FilterPanel({
       preview?.counts?.[group],
       selected[group],
     ),
-  })) satisfies FilterGroup[];
+    defaultOpen:
+      !guided ||
+      group === "platform" ||
+      group === "region" ||
+      selected[group].length > 0,
+  }));
+  const priceRange = (
+    <div className="grid gap-1">
+      {!guided && <h2 className="text-label font-bold">Price</h2>}
+      {domain && range ? (
+        <RangeSlider
+          min={domain[0]}
+          max={domain[1]}
+          value={range}
+          onValueChange={onRangeChange}
+          onValueCommitted={onRangeCommit}
+          formatValue={formatPrice}
+          minLabel="Minimum price"
+          maxLabel="Maximum price"
+        />
+      ) : (
+        <p className="text-caption text-muted">
+          No price range for these filters.
+        </p>
+      )}
+      {preview && (
+        <p
+          className="text-caption text-muted"
+          role="status"
+          data-store-preview-count
+        >
+          {preview.isPending && !preview.counts
+            ? "Updating price preview…"
+            : preview.unavailable && !preview.counts
+              ? "Price preview unavailable."
+              : preview.counts
+                ? `${formatProductCount(preview.counts.total)} in this range`
+                : null}
+        </p>
+      )}
+    </div>
+  );
+  const priceGroup: FilterGroup = {
+    id: "price",
+    label: "Price",
+    content: priceRange,
+    defaultOpen:
+      selected.min_price_cents !== null || selected.max_price_cents !== null,
+  };
 
   return (
     <Filters
-      groups={groups}
+      heading={heading}
+      groups={
+        guided
+          ? [...groups.slice(0, 2), priceGroup, ...groups.slice(2)]
+          : groups
+      }
       selected={{
         platform: selected.platform,
         region: selected.region,
         genre: selected.genre,
         type: selected.type,
       }}
-      className="self-start"
-      priceRange={
-        <div className="grid gap-1">
-          <h2 className="text-label font-bold">Price</h2>
-          {domain && range ? (
-            <RangeSlider
-              min={domain[0]}
-              max={domain[1]}
-              value={range}
-              onValueChange={onRangeChange}
-              onValueCommitted={onRangeCommit}
-              formatValue={formatPrice}
-              minLabel="Minimum price"
-              maxLabel="Maximum price"
-            />
-          ) : (
-            <p className="text-caption text-muted">
-              No price range for these filters.
-            </p>
-          )}
-          {preview && (
-            <p
-              className="text-caption text-muted"
-              role="status"
-              data-store-preview-count
-            >
-              {preview.isPending && !preview.counts
-                ? "Updating price preview…"
-                : preview.unavailable && !preview.counts
-                  ? "Price preview unavailable."
-                  : preview.counts
-                    ? `${formatProductCount(preview.counts.total)} in this range`
-                    : null}
-            </p>
-          )}
-        </div>
-      }
+      className={guided ? "gap-2 self-start" : "self-start"}
+      priceRange={guided ? undefined : priceRange}
       actions={
         hasFilters ? (
           <Button variant="secondary" onClick={onClear}>
