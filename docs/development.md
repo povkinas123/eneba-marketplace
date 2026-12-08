@@ -34,7 +34,37 @@ make logs
 
 Supply local overrides in the process environment or an ignored Next.js local environment file for web-only settings. Keep secret values in ignored environment files or the deployment secret store. Set `COMPOSE_PROJECT_NAME`, `WEB_PORT`, and `POSTGRES_PORT` to run a second Compose stack. Point Playwright at its web port with `PLAYWRIGHT_BASE_URL`. Use the same Compose project name with `make down`.
 
-### Database commands
+### Authentication and email
+
+`make dev` starts Mailpit for the host app. `make up` starts it with the Compose stack. Open the inbox on port 8025 and use port 1025 for host SMTP. For a second stack, set `MAILPIT_WEB_PORT` and `MAILPIT_SMTP_PORT` along with the web and Postgres ports. Use the same values for `make seed` and `make smoke`. [Mailpit inbox](http://127.0.0.1:8025)
+
+`make dev` and `make up` generate and reuse two separate secrets in the ignored `.env.auth.local` file. Deployments inject `BETTER_AUTH_SECRET` into Next.js and `EMAIL_HMAC_SECRET` into both services. Keep the Better Auth secret stable across restarts so sessions and stored signing keys remain usable.
+
+| Variable | Purpose |
+| --- | --- |
+| `SITE_ORIGIN` | Public origin for Better Auth, Go's JWT issuer, and email links. |
+| `AUTH_CLIENT_IP_HEADER` | Optional client IP header overwritten by the trusted ingress. Direct local access shares per-route limits. |
+| `AUTH_JWKS_URL` | Go's JWKS URL. Compose uses `http://web:3000/api/auth/jwks`. |
+| `WEB_INTERNAL_ORIGIN` | Next.js origin used by the Go email caller. |
+| `EMAIL_PROVIDER` | `smtp` locally and `resend` for deployed email. |
+| `EMAIL_FROM` | Sender address. Resend needs a verified domain. |
+| `SMTP_HOST`, `SMTP_PORT` | Mailpit SMTP connection for local email. |
+| `RESEND_API_KEY` | Deployment secret for Resend. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | Optional GitHub OAuth credentials. Register `/api/auth/callback/github` at the public origin. |
+| `MAILPIT_BASE_URL` | Host Mailpit URL used by Playwright. |
+
+### Generate auth schema changes
+
+Run the pinned Better Auth CLI against a disposable Postgres database at the preceding Goose migration. For the initial auth schema, use migration `00006`. Point `DATABASE_URL` at that database and run from the repository root.
+
+```sh
+proto run pnpm -- --filter @eneba/web exec auth generate \
+  --config scripts/auth-schema.ts --output /tmp/eneba-auth.sql --yes
+```
+
+Review the generated SQL, add it to a new Goose migration with the rollback, and run `make migrations-check`. Regenerate and verify the SQL and API bindings after query or contract changes.
+
+## Database commands
 
 The local database uses the digest-pinned PostgreSQL 18.7 image and disposable development credentials. When it initializes a fresh volume, the image runs `infra/postgres/init.sql` to install `pg_trgm`, `unaccent`, and `citext`. Goose applies the application schema after initialization.
 

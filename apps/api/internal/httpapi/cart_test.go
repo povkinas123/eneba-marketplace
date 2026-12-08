@@ -20,6 +20,8 @@ type cartFixture struct {
 	method     string
 	selection  cart.Selection
 	quoteError error
+	mergeError error
+	guestID    uuid.UUID
 }
 
 func (f *cartFixture) Quote(_ context.Context, lines []cart.QuoteRequestLine) (cart.Quote, error) {
@@ -52,9 +54,14 @@ func (f *cartFixture) RemoveItem(_ context.Context, profile, offer uuid.UUID) ([
 	return nil, nil
 }
 
+func (f *cartFixture) MergeGuest(_ context.Context, profile, guestID uuid.UUID, lines []cart.Selection) ([]cart.Selection, error) {
+	f.profile, f.guestID = profile, guestID
+	return lines, f.mergeError
+}
+
 func TestCartQuoteContract(t *testing.T) {
 	fixture := &cartFixture{}
-	router, spec := New(nil, nil, nil, fixture)
+	router, spec := New(nil, nil, nil, fixture, Authentication{})
 	offer := uuid.New()
 	body := fmt.Sprintf(`{"lines":[{"offer_id":%q,"quantity":2,"expected_unit_price_cents":0}]}`, offer)
 	response := serveCartRequest(t, router, http.MethodPost, "/v1/cart/quote", body, uuid.Nil)
@@ -80,7 +87,7 @@ func TestCartQuoteContract(t *testing.T) {
 
 func TestCartQuoteValidation(t *testing.T) {
 	// Invalid and empty selections must finish before the store queries PostgreSQL.
-	router, _ := New(nil, nil, nil, cart.NewStore(nil))
+	router, _ := New(nil, nil, nil, cart.NewStore(nil), Authentication{})
 	const valid = `{"offer_id":"3f776ec2-4c65-497a-8bbf-c2275634c235","quantity":1}`
 	for name, body := range map[string]string{
 		"missing lines": `{}`,
@@ -110,8 +117,8 @@ func TestCartQuoteValidation(t *testing.T) {
 
 func TestCartSignedInRoutes(t *testing.T) {
 	fixture := &cartFixture{}
-	router, spec := New(nil, nil, nil, fixture)
 	offer, profile := uuid.New(), uuid.New()
+	router, spec := New(nil, nil, nil, fixture, testAuthentication(profile))
 	offerPath := "/v1/cart/items/" + offer.String()
 	for _, step := range []struct {
 		method, path, body string
@@ -147,7 +154,7 @@ func TestCartSignedInRoutes(t *testing.T) {
 
 func TestCartQuoteUnavailableSanitizesError(t *testing.T) {
 	const privateMessage = "private database detail"
-	router, _ := New(nil, nil, nil, &cartFixture{quoteError: errors.New(privateMessage)})
+	router, _ := New(nil, nil, nil, &cartFixture{quoteError: errors.New(privateMessage)}, Authentication{})
 	response := serveCartRequest(t, router, http.MethodPost, "/v1/cart/quote", `{"lines":[]}`, uuid.Nil)
 	if response.Code != http.StatusServiceUnavailable || strings.Contains(response.Body.String(), privateMessage) {
 		t.Fatalf("upstream failure response = %d, %s", response.Code, response.Body)
@@ -164,9 +171,44 @@ func serveCartRequest(t *testing.T, handler http.Handler, method, path, body str
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("X-Profile-ID", "f7cc817f-b9b1-42eb-9d26-e35d1caf34eb")
 	if profile != uuid.Nil {
-		request = request.WithContext(WithCartProfile(request.Context(), profile))
+		request.Header.Set("Authorization", "Bearer "+profile.String())
 	}
 	response := httptest.NewRecorder()
 	handler.ServeHTTP(response, request)
 	return response
+}
+
+func testAuthentication(profile uuid.UUID) Authentication {
+	return Authentication{
+		VerifyToken: func(_ context.Context, value string) (uuid.UUID, error) {
+			return uuid.Parse(value)
+		},
+		ResolveProfile: func(_ context.Context, _ uuid.UUID) (uuid.UUID, error) {
+			return profile, nil
+		},
+	}
+}
+
+func TestGuestCartMergeContract(t *testing.T) {
+	fixture := &cartFixture{}
+	guest, offer, profile := uuid.New(), uuid.New(), uuid.New()
+	router, spec := New(nil, nil, nil, fixture, testAuthentication(profile))
+	body := fmt.Sprintf(`{"guest_cart_id":%q,"lines":[{"offer_id":%q,"quantity":2}]}`, guest, offer)
+	response := serveCartRequest(t, router, http.MethodPost, "/v1/cart/merge", body, profile)
+	if response.Code != http.StatusOK || fixture.guestID != guest || fixture.profile != profile || !strings.Contains(response.Body.String(), offer.String()) {
+		t.Fatalf("merge response = %d, %s; guest = %s; profile = %s", response.Code, response.Body, fixture.guestID, fixture.profile)
+	}
+	op := spec.Paths["/v1/cart/merge"].Post
+	if op.OperationID != "mergeGuestCart" || len(op.Security) != 1 || op.Security[0][bearerSecurity] == nil {
+		t.Fatal("merge operation has no bearer security")
+	}
+	if len(spec.Paths["/v1/cart/quote"].Post.Security) != 0 {
+		t.Fatal("public quote requires credentials")
+	}
+
+	fixture.mergeError = cart.ErrGuestMergeConflict
+	response = serveCartRequest(t, router, http.MethodPost, "/v1/cart/merge", body, profile)
+	if response.Code != http.StatusConflict {
+		t.Fatalf("changed replay response = %d, %s", response.Code, response.Body)
+	}
 }

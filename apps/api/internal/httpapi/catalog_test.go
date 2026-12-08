@@ -72,7 +72,7 @@ func catalogFixtureFacets() catalog.Facets {
 
 func TestCatalogRoutes(t *testing.T) {
 	fixture := &catalogFixture{}
-	router, spec := New(nil, fixture, nil, nil)
+	router, spec := New(nil, fixture, nil, nil, Authentication{})
 	const filterQuery = "platform=Steam&platform=Gift+Card&platform=Steam&region=europe&genre=strategy&type=gift_card&max_price_cents=0"
 	want := catalog.Filters{
 		Platform: []string{"Gift Card", "Steam"}, Region: []string{"europe"}, Genre: []string{"strategy"},
@@ -133,7 +133,7 @@ func TestCatalogRoutes(t *testing.T) {
 
 func TestCatalogQueryValidation(t *testing.T) {
 	fixture := &catalogFixture{}
-	router, _ := New(nil, fixture, nil, nil)
+	router, _ := New(nil, fixture, nil, nil, Authentication{})
 	for _, target := range []string{
 		"/v1/products?page=0",
 		"/v1/products?page=1000001",
@@ -173,7 +173,7 @@ func TestCatalogQueryValidation(t *testing.T) {
 func TestCatalogFailures(t *testing.T) {
 	const internalMessage = "private database detail"
 	for _, service := range []catalogService{nil, &catalogFixture{err: errors.New(internalMessage)}} {
-		router, _ := New(nil, service, nil, nil)
+		router, _ := New(nil, service, nil, nil, Authentication{})
 		for _, path := range []string{"/v1/products", "/v1/products/facets", "/v1/products/find-me", "/v1/products/find-me/offers"} {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))
@@ -190,7 +190,7 @@ func TestCatalogProductRoute(t *testing.T) {
 		Description: new("A demonstration product"), Gallery: []catalog.ProductImage{{URL: "/demo.webp", Alt: "Demo artwork"}},
 		Regions: []catalog.ProductTag{{Code: "europe", Label: "Europe"}}, ActivationSteps: []string{"Redeem your key"},
 	}}
-	router, spec := New(nil, fixture, nil, nil)
+	router, spec := New(nil, fixture, nil, nil, Authentication{})
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/products/demo", nil))
 	var product CatalogProductDetail
@@ -229,7 +229,7 @@ func TestCatalogProductOffersRoute(t *testing.T) {
 		{ID: id, PriceCents: 500, Stock: 4, Seller: catalog.OfferSeller{Slug: "demo-seller", Name: "Demo Seller", Rating: new(4.95), Sales: 13}},
 		{ID: uuid.New(), PriceCents: 600, Seller: catalog.OfferSeller{Slug: "new-seller", Name: "New Seller"}},
 	}}
-	router, _ := New(nil, fixture, nil, nil)
+	router, _ := New(nil, fixture, nil, nil, Authentication{})
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/products/demo/offers", nil))
 	var body CatalogProductOffers

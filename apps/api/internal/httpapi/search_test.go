@@ -42,7 +42,7 @@ func TestSearchRoutes(t *testing.T) {
 		}},
 		hint: new("Elden Ring"),
 	}
-	router, spec := New(nil, catalogData, searchData, nil)
+	router, spec := New(nil, catalogData, searchData, nil, Authentication{})
 
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/search/suggest?q=+ELDN++RING+", nil))
@@ -112,7 +112,7 @@ func TestSearchRoutes(t *testing.T) {
 
 func TestSearchQueryValidation(t *testing.T) {
 	catalogData, searchData := &catalogFixture{}, &searchFixture{}
-	router, _ := New(nil, catalogData, searchData, nil)
+	router, _ := New(nil, catalogData, searchData, nil, Authentication{})
 	for _, path := range []string{
 		"/v1/search",
 		"/v1/search?q=+a+",
@@ -140,7 +140,7 @@ func TestSearchQueryValidation(t *testing.T) {
 }
 
 func TestSearchEmptySuggestions(t *testing.T) {
-	router, _ := New(nil, nil, &searchFixture{}, nil)
+	router, _ := New(nil, nil, &searchFixture{}, nil, Authentication{})
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/search/suggest?q=chromelephant", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"suggestions":[]`) {
@@ -151,7 +151,7 @@ func TestSearchEmptySuggestions(t *testing.T) {
 func TestSearchFailures(t *testing.T) {
 	const privateError = "private SQL detail"
 	for _, service := range []searchService{nil, &searchFixture{err: errors.New(privateError)}} {
-		router, _ := New(nil, &catalogFixture{}, service, nil)
+		router, _ := New(nil, &catalogFixture{}, service, nil, Authentication{})
 		for _, path := range []string{"/v1/search?q=ring", "/v1/search/suggest?q=ring"} {
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

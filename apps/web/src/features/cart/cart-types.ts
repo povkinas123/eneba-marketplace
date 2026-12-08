@@ -48,3 +48,8 @@ export type CartChange =
   | { kind: "add"; line: CartIntent }
   | { kind: "update"; line: UpdateCartLine }
   | { kind: "remove"; offerId: string };
+
+export type CartMergeResult =
+  | { status: "merged"; lines: CartIntent[] }
+  | { status: "rejected"; message: string; guestQuote?: CartQuote }
+  | { status: "conflict" | "retry"; message: string };

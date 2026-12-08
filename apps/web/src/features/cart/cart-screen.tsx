@@ -10,6 +10,7 @@ import { OrderSummary } from "./order-summary";
 export function CartScreen() {
   const {
     lines,
+    pendingGuestLines,
     quote,
     phase,
     pending,
@@ -28,6 +29,14 @@ export function CartScreen() {
 
   return (
     <>
+      {pendingGuestLines.length > 0 && (
+        <Link
+          href="/auth/complete?returnTo=%2Fcart"
+          className="justify-self-start rounded-control underline focus-visible:outline-2 focus-visible:outline-focus"
+        >
+          Review items from your guest cart
+        </Link>
+      )}
       {error && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-4">
           <p role="alert" className="text-body">

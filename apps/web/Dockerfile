@@ -8,6 +8,7 @@ COPY apps/web/package.json apps/web/package.json
 COPY e2e/package.json e2e/package.json
 COPY packages/api-client/package.json packages/api-client/package.json
 COPY packages/components/package.json packages/components/package.json
+COPY packages/emails/package.json packages/emails/package.json
 COPY packages/eslint-config/package.json packages/eslint-config/package.json
 COPY packages/prettier-config/package.json packages/prettier-config/package.json
 COPY packages/tsconfig/package.json packages/tsconfig/package.json
@@ -16,6 +17,7 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web apps/web
 COPY packages/api-client packages/api-client
 COPY packages/components packages/components
+COPY packages/emails packages/emails
 COPY packages/eslint-config packages/eslint-config
 COPY packages/tsconfig packages/tsconfig
 RUN pnpm --filter @eneba/web exec next build

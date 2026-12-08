@@ -1,0 +1,5 @@
+{
+  "extends": "@eneba/tsconfig/library.json",
+  "compilerOptions": { "jsx": "react-jsx" },
+  "include": ["src", "eslint.config.ts"]
+}

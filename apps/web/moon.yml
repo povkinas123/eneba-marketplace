@@ -4,6 +4,7 @@ layer: application
 dependsOn:
   - api-client
   - components
+  - emails
   - id: eslint-config
     scope: development
   - id: tsconfig
@@ -13,6 +14,9 @@ fileGroups:
   client:
     - /packages/api-client/src/**/*
     - /packages/api-client/package.json
+  emails:
+    - /packages/emails/src/**/*
+    - /packages/emails/package.json
   shared-ui:
     - /packages/components/src/**/*
     - /packages/components/package.json
@@ -30,6 +34,7 @@ tasks:
     inputs:
       - "@group(client)"
       - "@group(shared-ui)"
+      - "@group(emails)"
     options:
       mutex: web-next-types
   typecheck:
@@ -38,6 +43,7 @@ tasks:
     inputs:
       - "@group(client)"
       - "@group(shared-ui)"
+      - "@group(emails)"
   test:
     command: pnpm exec vitest run
     inputs:
@@ -47,6 +53,7 @@ tasks:
       - "package.json"
       - "@group(client)"
       - "@group(shared-ui)"
+      - "@group(emails)"
       - "/packages/tsconfig/*.json"
       - "/.prototools"
       - "/pnpm-workspace.yaml"
@@ -59,6 +66,7 @@ tasks:
       - "**/*"
       - "@group(client)"
       - "@group(shared-ui)"
+      - "@group(emails)"
       - /packages/tsconfig/*.json
       - /.prototools
       - /pnpm-workspace.yaml

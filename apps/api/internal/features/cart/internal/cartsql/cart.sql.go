@@ -37,6 +37,23 @@ func (q *Queries) EnsureActiveCart(ctx context.Context, profileID uuid.UUID) err
 	return err
 }
 
+const getGuestMergeFingerprint = `-- name: GetGuestMergeFingerprint :one
+SELECT selection_fingerprint FROM cart.guest_merges
+WHERE profile_id = $1 AND guest_cart_id = $2
+`
+
+type GetGuestMergeFingerprintParams struct {
+	ProfileID   uuid.UUID
+	GuestCartID uuid.UUID
+}
+
+func (q *Queries) GetGuestMergeFingerprint(ctx context.Context, arg GetGuestMergeFingerprintParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, getGuestMergeFingerprint, arg.ProfileID, arg.GuestCartID)
+	var selection_fingerprint []byte
+	err := row.Scan(&selection_fingerprint)
+	return selection_fingerprint, err
+}
+
 const listActiveCartItems = `-- name: ListActiveCartItems :many
 SELECT item.offer_id, item.quantity
 FROM cart.items AS item
@@ -63,6 +80,32 @@ func (q *Queries) ListActiveCartItems(ctx context.Context, profileID uuid.UUID) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMergeOfferIDs = `-- name: ListMergeOfferIDs :many
+SELECT id FROM catalog.offers
+WHERE id = ANY($1::uuid[])
+FOR KEY SHARE
+`
+
+func (q *Queries) ListMergeOfferIDs(ctx context.Context, offerIds []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listMergeOfferIDs, offerIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -154,6 +197,22 @@ func (q *Queries) LockProfile(ctx context.Context, profileID uuid.UUID) (uuid.UU
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const recordGuestMerge = `-- name: RecordGuestMerge :exec
+INSERT INTO cart.guest_merges (profile_id, guest_cart_id, selection_fingerprint)
+VALUES ($1, $2, $3)
+`
+
+type RecordGuestMergeParams struct {
+	ProfileID            uuid.UUID
+	GuestCartID          uuid.UUID
+	SelectionFingerprint []byte
+}
+
+func (q *Queries) RecordGuestMerge(ctx context.Context, arg RecordGuestMergeParams) error {
+	_, err := q.db.Exec(ctx, recordGuestMerge, arg.ProfileID, arg.GuestCartID, arg.SelectionFingerprint)
+	return err
 }
 
 const removeCartItem = `-- name: RemoveCartItem :exec

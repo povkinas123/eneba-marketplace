@@ -19,3 +19,5 @@ Use the [ADR template](template.md) for the next durable decision. Add the next 
 | 0013 | [PostgreSQL catalog search](0013-postgres-search.md) | Proposed | 2026-12-08 | — |
 | 0014 | [Product pages and seller offer caching](0014-product-page.md) | Proposed | 2026-12-08 | — |
 | 0015 | [Cart intent and live quotes](0015-cart-intent-and-live-quotes.md) | Proposed | 2026-12-08 | — |
+| 0016 | [Better Auth sessions and Go API identity](0016-better-auth-and-api-identity.md) | Proposed | 2026-12-08 | — |
+| 0017 | [Transactional email from Next.js](0017-transactional-email.md) | Proposed | 2026-12-08 | — |
