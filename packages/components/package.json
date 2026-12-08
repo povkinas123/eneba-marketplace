@@ -11,6 +11,7 @@
     "./button": "./src/button.tsx",
     "./checkbox": "./src/checkbox.tsx",
     "./cn": "./src/cn.ts",
+    "./combobox": "./src/combobox.tsx",
     "./disclosure": "./src/disclosure.tsx",
     "./drawer": "./src/drawer.tsx",
     "./filter-chip": "./src/filter-chip.tsx",

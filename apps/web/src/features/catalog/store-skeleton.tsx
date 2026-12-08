@@ -26,10 +26,10 @@ export function StoreResultsSkeleton() {
   );
 }
 
-export function StoreLoading() {
+export function StoreLoading({ title = "Store" }: { title?: string } = {}) {
   return (
     <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-gutter py-6 sm:px-6 sm:py-10">
-      <h1 className="text-display font-bold">Store</h1>
+      <h1 className="text-display font-bold">{title}</h1>
       <div className="grid gap-6 lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)]">
         <Skeleton className="hidden h-96 lg:block" />
         <StoreResultsSkeleton />

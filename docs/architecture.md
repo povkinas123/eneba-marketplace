@@ -129,6 +129,12 @@ An active product stays in the catalog when sold out. Price comes from its cheap
 
 The browser uses `GET /api/v1/products/facets` to preview counts while the price slider moves. The proxy dispatches to Go's typed `GET /v1/products/facets` operation. The draft stays local until release or keyboard commit, when the new URL triggers a server render. The product listing is available only through the server-to-Go path. [Store catalog ADR](adr/0012-store-catalog.md)
 
+## Catalog search
+
+The shared header sends debounced suggestion requests to `/api/v1/search/suggest` through the same-origin proxy. Next.js reads `GET /v1/search` and `GET /v1/products/{slug}` directly on the server for the results and product routes. Search results reuse the store's price, availability, filtering, and pagination logic. Search queries stay in the URL when the shopper changes sort, filters, or page.
+
+PostgreSQL generates and indexes a normalized document from the product title and curated aliases. Suggestions and results use the same prefix and trigram rules and the same ranking expression. Initial facets and price previews apply the search scope before counting, even when a facet excludes its own selection. The correction link uses an unfiltered confidence check so catalog filters cannot turn an exact query into a spelling correction. [Search ADR](adr/0013-postgres-search.md)
+
 ## Health request paths
 
 | Caller | Path |

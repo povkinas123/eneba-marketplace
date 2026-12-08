@@ -1,0 +1,73 @@
+"use client";
+
+import { Button } from "@repo/components/button";
+import { Combobox, type ComboboxOption } from "@repo/components/combobox";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { SearchMatch } from "./highlight-search-match";
+import { maxSearchQueryLength } from "./search-input-query";
+import { useSearchSuggest } from "./use-search-suggest";
+
+export function SearchInput() {
+  const router = useRouter();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const suggest = useSearchSuggest();
+  const options = suggest.status === "ready" ? suggest.options : [];
+
+  function close() {
+    setOpen(false);
+    suggest.cancel();
+  }
+
+  function selectOption(option: ComboboxOption) {
+    close();
+    setQuery("");
+    router.push(`/product/${encodeURIComponent(option.value)}`);
+  }
+
+  let status: string | undefined;
+  if (suggest.status === "loading") status = "Loading suggestions…";
+  if (suggest.status === "unavailable") status = "Suggestions unavailable.";
+  if (suggest.status === "ready") {
+    status =
+      options.length === 0
+        ? "No suggestions."
+        : `${String(options.length)} ${options.length === 1 ? "suggestion" : "suggestions"}.`;
+  }
+
+  return (
+    <form
+      action="/search"
+      role="search"
+      className="flex items-start gap-2"
+      onSubmit={close}
+    >
+      <Combobox
+        label="Search products"
+        inputName="q"
+        placeholder="Search products"
+        maxLength={maxSearchQueryLength}
+        query={query}
+        options={options.map((option) => ({
+          value: option.slug,
+          label: option.name,
+          displayLabel: <SearchMatch title={option.name} query={query} />,
+          description: `${option.platform} · ${option.region}`,
+        }))}
+        open={open}
+        status={status}
+        onQueryChange={(value) => {
+          setQuery(value);
+          setOpen(suggest.request(value));
+        }}
+        onOpenChange={(value) => {
+          if (!value) close();
+          else if (!open) setOpen(suggest.request(query));
+        }}
+        onOptionSelect={selectOption}
+      />
+      <Button type="submit">Search</Button>
+    </form>
+  );
+}

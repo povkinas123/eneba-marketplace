@@ -28,21 +28,18 @@ sql:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID
 
-  # Enable each entry when its feature adds a query.
+  - engine: postgresql
+    schema: internal/platform/migrations
+    queries: internal/features/search/queries
+    gen:
+      go:
+        package: searchsql
+        out: internal/features/search/internal/searchsql
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
 
-  # - engine: postgresql
-  #   schema: internal/platform/migrations
-  #   queries: internal/features/search/queries
-  #   gen:
-  #     go:
-  #       package: searchsql
-  #       out: internal/features/search/internal/searchsql
-  #       sql_package: pgx/v5
-  #       omit_unused_structs: true
-  #       emit_pointers_for_null_types: true
-  #       overrides:
-  #         - db_type: uuid
-  #           go_type: github.com/google/uuid.UUID
+  # Enable each entry when its feature adds a query.
 
   # - engine: postgresql
   #   schema: internal/platform/migrations

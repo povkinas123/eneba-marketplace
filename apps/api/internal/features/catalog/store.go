@@ -14,12 +14,14 @@ import (
 var ErrProductNotFound = errors.New("catalog product not found")
 
 type Product struct {
-	ID       uuid.UUID
-	Slug     string
-	Name     string
-	Platform string
-	Region   string
-	ImageURL *string
+	ID               uuid.UUID
+	Slug             string
+	Name             string
+	Platform         string
+	Region           string
+	ImageURL         *string
+	Type             *string
+	LowestPriceCents *int64
 }
 
 type Store struct {
@@ -40,11 +42,13 @@ func (s *Store) GetActiveProductBySlug(ctx context.Context, slug string) (Produc
 		return Product{}, err
 	}
 	return Product{
-		ID:       row.ID,
-		Slug:     row.Slug,
-		Name:     row.Name,
-		Platform: row.Platform,
-		Region:   row.Region,
-		ImageURL: row.ImageUrl,
+		ID:               row.ID,
+		Slug:             row.Slug,
+		Name:             row.Name,
+		Platform:         row.Platform,
+		Region:           row.Region,
+		ImageURL:         row.ImageUrl,
+		Type:             row.Kind,
+		LowestPriceCents: availablePrice(row.PriceCents),
 	}, nil
 }
