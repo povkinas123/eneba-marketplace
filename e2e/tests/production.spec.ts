@@ -8,7 +8,7 @@ test("serves catalog data from home through product detail @smoke", async ({
   expect((await page.goto("/"))?.status()).toBe(200);
   const main = page.getByRole("main");
   await expect(
-    main.getByRole("heading", { name: "Marketplace" }),
+    main.getByRole("heading", { name: "Find your next game.", level: 1 }),
   ).toBeVisible();
   await expect(
     main.locator("[data-home-block-state='ready'] article").first(),

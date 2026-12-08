@@ -33,6 +33,10 @@ function displayedIds(rows: LayoutRow[]) {
     .filter(
       (row) => row.active && layoutTypes.some((type) => type === row.type),
     )
+    .sort(
+      (a, b) =>
+        Number(b.type === "bestsellers") - Number(a.type === "bestsellers"),
+    )
     .map((row) => row.id);
 }
 
@@ -52,7 +56,7 @@ async function expectLayout(page: Page, ids: string[]) {
 // These tests share the disposable Compose database used by the web service.
 test.describe.configure({ mode: "serial" });
 
-test("committed layout edits change homepage order and visibility", async ({
+test("committed editorial layout edits preserve the lead bestseller shelf", async ({
   page,
 }) => {
   const before = layoutRows();
@@ -121,6 +125,34 @@ test("committed layout edits change homepage order and visibility", async ({
       positions,
     );
   }
+});
+
+test("homepage browse links open the corresponding store filters", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await expect(page.getByRole("search")).toHaveCount(1);
+  await expect(
+    page.getByRole("main").getByRole("combobox", {
+      name: "Search games and gift cards",
+    }),
+  ).toBeVisible();
+
+  await page.getByRole("link", { name: "Browse games", exact: true }).click();
+  await expect(page).toHaveURL(/\/store\?type=game$/);
+
+  await page.goBack();
+  await page
+    .getByRole("navigation", { name: "Shop by platform" })
+    .getByRole("link", { name: "Steam", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/store\?/);
+  const filters = new URL(page.url()).searchParams;
+  expect(filters.getAll("type")).toEqual(["game"]);
+  expect(filters.getAll("platform")).toEqual(["Steam"]);
+
+  await page.getByRole("link", { name: "Gift cards", exact: true }).click();
+  await expect(page).toHaveURL(/\/store\?type=gift_card$/);
 });
 
 for (const viewport of [

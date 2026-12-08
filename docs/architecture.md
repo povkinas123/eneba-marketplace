@@ -68,7 +68,9 @@ Huma registers versioned operations on chi. The liveness operation `GET /v1/heal
 
 ## Homepage
 
-`GET /v1/home` reads enabled rows from `home.home_blocks` in database position order. The web route uses that layout on each request. Each known block fetches its own typed payload directly from Go and can stream independently. Next revalidates successful payloads after 60 seconds and tags them as `home:block:<id>`. Huma's layout schema keeps the type open so an older web deployment can skip an unknown type.
+The homepage places the storefront search in its opening section alongside links to the games catalog and platform filters. The global header provides the same search on other routes. The home feature receives the search and catalog links from route composition.
+
+`GET /v1/home` reads enabled rows from `home.home_blocks` in database position order. The web homepage puts the enabled bestseller shelf directly below the opening section and keeps the remaining blocks in the returned order. Each known block fetches its own typed payload directly from Go and can stream independently. Next revalidates successful payloads after 60 seconds and tags them as `home:block:<id>`. Huma's layout schema keeps the type open so an older web deployment can skip an unknown type. [Search-first homepage ADR](adr/0023-search-first-homepage.md)
 
 A provider failure returns a sanitized `503` and logs the block type on Go. If web cannot fetch a payload, that section shows an unavailable state while its siblings render. A payload `404` hides a block that was disabled since the layout was read. A successful empty payload keeps the enabled section visible with an empty state.
 
