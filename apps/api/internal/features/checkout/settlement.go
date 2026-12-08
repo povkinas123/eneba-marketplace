@@ -234,54 +234,80 @@ func (s *Store) Run(ctx context.Context, logger *slog.Logger) {
 	delivery := time.NewTicker(5 * time.Second)
 	defer expiry.Stop()
 	defer delivery.Stop()
-	s.expire(ctx, logger)
+	_ = s.ReconcileExpired(ctx, logger)
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-expiry.C:
-			s.expire(ctx, logger)
+			_ = s.ReconcileExpired(ctx, logger)
 		case <-delivery.C:
-			s.dispatch(ctx, logger)
+			if err := s.dispatch(ctx, true); err != nil && ctx.Err() == nil {
+				logger.WarnContext(ctx, "Could not dispatch order delivery notification")
+			}
 		}
 	}
 }
 
-func (s *Store) expire(ctx context.Context, logger *slog.Logger) {
+// ReconcileExpired processes one batch of due attempts using the same payment
+// cancellation, order locks, and inventory transitions as a shopper cancellation.
+func (s *Store) ReconcileExpired(ctx context.Context, logger *slog.Logger) error {
+	if s.provider == nil {
+		return nil
+	}
 	provider := s.provider.Name()
 	due, err := s.queries.DueAttempts(ctx, &provider)
 	if err != nil {
 		if ctx.Err() == nil {
 			logger.WarnContext(ctx, "Could not read expired checkouts")
 		}
-		return
-	}
-	for _, row := range due {
-		if _, err := s.Cancel(ctx, row.ProfileID, row.ID); err != nil && ctx.Err() == nil {
-			logger.WarnContext(ctx, "Could not reconcile expired checkout", "attempt_id", row.ID)
-		}
-	}
-}
-
-func (s *Store) dispatch(ctx context.Context, logger *slog.Logger) {
-	if s.delivery == nil {
-		return
-	}
-	for range 16 {
-		if err := s.deliver(ctx); err != nil {
-			if !errors.Is(err, pgx.ErrNoRows) && ctx.Err() == nil {
-				logger.WarnContext(ctx, "Could not dispatch order delivery notification")
-			}
-			break
-		}
-	}
-}
-
-func (s *Store) deliver(ctx context.Context) error {
-	job, err := s.queries.ClaimDelivery(ctx)
-	if err != nil {
 		return err
 	}
+	var result error
+	for _, row := range due {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(result, err)
+		}
+		if _, err := s.Cancel(ctx, row.ProfileID, row.ID); err != nil {
+			result = errors.Join(result, err)
+			if ctx.Err() == nil {
+				logger.WarnContext(ctx, "Could not reconcile expired checkout", "attempt_id", row.ID)
+			}
+		}
+	}
+	return result
+}
+
+// DispatchDeliveries sends one batch from the order outbox. A failed send
+// retains its retry lease while other ready orders can still be dispatched.
+func (s *Store) DispatchDeliveries(ctx context.Context) error {
+	return s.dispatch(ctx, false)
+}
+
+func (s *Store) dispatch(ctx context.Context, stopOnFailure bool) error {
+	if s.provider == nil || s.delivery == nil {
+		return nil
+	}
+	var result error
+	for range 16 {
+		job, err := s.queries.ClaimDelivery(ctx)
+		if errors.Is(err, pgx.ErrNoRows) {
+			break
+		}
+		if err != nil {
+			return errors.Join(result, err)
+		}
+		if err := s.deliver(ctx, job); err != nil {
+			result = errors.Join(result, err)
+			if stopOnFailure || ctx.Err() != nil {
+				break
+			}
+		}
+	}
+	return result
+}
+
+func (s *Store) deliver(ctx context.Context, job checkoutsql.ClaimDeliveryRow) error {
 	if err := s.delivery.SendOrderDelivered(ctx, job.Recipient, job.OrderID.String()); err != nil {
 		return fmt.Errorf("send delivery notification: %w", err)
 	}

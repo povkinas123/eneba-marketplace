@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
@@ -72,6 +73,10 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	cronSecret, err := scheduledMaintenanceSecret(os.Getenv("API_BACKGROUND_MODE"), os.Getenv("CRON_SECRET"))
+	if err != nil {
+		return err
+	}
 	verifier, err := authn.New(ctx, authn.LoadConfig())
 	if err != nil {
 		return err
@@ -110,16 +115,6 @@ func serve() error {
 		return err
 	}
 
-	refreshDone := make(chan struct{})
-	go func() {
-		defer close(refreshDone)
-		bestsellers.RunRefresh(ctx, pool, slog.Default())
-	}()
-	defer func() {
-		stop()
-		<-refreshDone
-	}()
-
 	orderStore := orders.NewStore(pool, orderCipher)
 	checkoutStore := checkout.NewStore(pool, provider, orderCipher, checkout.Transitions{
 		MarkFulfilled: orderStore.MarkFulfilled,
@@ -129,15 +124,6 @@ func serve() error {
 	if stripe, ok := provider.(*payments.Stripe); ok {
 		checkoutRoutes.StripeWebhook = stripe.WebhookHandler(checkoutStore.ProcessEvent)
 	}
-	checkoutDone := make(chan struct{})
-	go func() {
-		defer close(checkoutDone)
-		checkoutStore.Run(ctx, slog.Default())
-	}()
-	defer func() {
-		stop()
-		<-checkoutDone
-	}()
 	router, _ := httpapi.New(
 		home.NewService(pool), catalog.NewStore(pool), search.NewStore(pool), cart.NewStore(pool),
 		orderStore,
@@ -146,7 +132,27 @@ func serve() error {
 			ResolveProfile: account.NewStore(pool).ResolveProfile,
 		}, checkoutRoutes,
 	)
-	httpapi.RegisterDeploymentHealth(router, os.Getenv("RENDER_GIT_COMMIT"), startedAt)
+	httpapi.RegisterDeploymentHealth(router, deploymentRevision(), startedAt)
+	logger := slog.Default()
+	if cronSecret == "" {
+		var workers sync.WaitGroup
+		workers.Go(func() { bestsellers.RunRefresh(ctx, pool, logger) })
+		workers.Go(func() { checkoutStore.Run(ctx, logger) })
+		defer func() {
+			stop()
+			workers.Wait()
+		}()
+	} else {
+		router.Post(maintenancePath, maintenanceHandler(cronSecret, logger,
+			maintenanceJob{name: "checkout expiry", timeout: 8 * time.Second, run: func(ctx context.Context) error {
+				return checkoutStore.ReconcileExpired(ctx, logger)
+			}},
+			maintenanceJob{name: "order email", timeout: 8 * time.Second, run: checkoutStore.DispatchDeliveries},
+			maintenanceJob{name: "bestsellers", timeout: 10 * time.Second, run: func(ctx context.Context) error {
+				return bestsellers.Refresh(ctx, pool)
+			}},
+		))
+	}
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           router,
