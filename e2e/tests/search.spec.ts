@@ -12,6 +12,12 @@ function searchInput(page: Page) {
     .getByRole("combobox", { name: "Search products" });
 }
 
+function homeSearchInput(page: Page) {
+  return page.getByRole("main").getByRole("combobox", {
+    name: "Search games and gift cards",
+  });
+}
+
 test("a header typo suggests the correct product and opens it by keyboard", async ({
   page,
 }) => {
@@ -48,7 +54,7 @@ test("clicking a partial-title suggestion opens its product", async ({
   page,
 }) => {
   await page.goto("/");
-  await searchInput(page).fill("bramble sig");
+  await homeSearchInput(page).fill("bramble sig");
   const top = page.getByRole("option").first();
   await expect(top).toContainText("Bramble Signal · Standard");
   await top.click();
@@ -63,7 +69,7 @@ test("plain Enter opens full search and a correction keeps active filters", asyn
   request,
 }) => {
   await page.goto("/");
-  const input = searchInput(page);
+  const input = homeSearchInput(page);
   await input.fill(typo);
   await expect(page.getByRole("option").first()).toContainText(title);
   await input.press("Enter");
@@ -194,12 +200,12 @@ for (const viewport of [
   { width: 1440, height: 900 },
   { width: 390, height: 844 },
 ]) {
-  test(`header suggestions pass axe at ${String(viewport.width)}px`, async ({
+  test(`homepage suggestions pass axe at ${String(viewport.width)}px`, async ({
     page,
   }) => {
     await page.setViewportSize(viewport);
     await page.goto("/");
-    await searchInput(page).fill(typo);
+    await homeSearchInput(page).fill(typo);
     await expect(page.getByRole("option").first()).toContainText(title);
     const { violations } = await new AxeBuilder({ page })
       .withTags([
