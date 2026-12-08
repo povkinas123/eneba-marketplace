@@ -2,7 +2,7 @@
 
 import { Button } from "@repo/components/button";
 import Link from "next/link";
-import { useState, type SubmitEvent } from "react";
+import { useState, useSyncExternalStore, type SubmitEvent } from "react";
 import { authClient } from "@/lib/auth/client";
 import { authPath, safeReturnTo } from "@/lib/auth/return-to";
 
@@ -20,6 +20,7 @@ const labels = {
 const inputClass =
   "min-h-10 w-full rounded-control border border-control bg-surface px-3 text-body text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 const linkClass = "font-semibold underline underline-offset-4";
+const subscribeToHydration = () => () => undefined;
 
 function readValue(form: FormData, name: string) {
   const value = form.get(name);
@@ -39,6 +40,11 @@ export function AuthForm({
   minimumPasswordLength: number;
   token?: string;
 }) {
+  const hydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false,
+  );
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -185,85 +191,82 @@ export function AuthForm({
 
   return (
     <>
-      <form
-        className="grid gap-4"
-        method="post"
-        onSubmit={(event) => void submit(event)}
-      >
-        {mode === "sign-up" && (
-          <label className="grid gap-1 text-label font-semibold">
-            Name
-            <input
-              name="name"
-              autoComplete="name"
-              required
-              maxLength={100}
-              className={inputClass}
-            />
-          </label>
-        )}
-        {mode !== "reset-password" && (
-          <label className="grid gap-1 text-label font-semibold">
-            Email address
-            <input
-              name="email"
-              type="email"
-              autoComplete="email"
-              required
-              className={inputClass}
-            />
-          </label>
-        )}
-        {needsPassword && (
-          <div className="grid gap-1 text-label font-semibold">
-            <label htmlFor="auth-password">
-              {mode === "reset-password" ? "New password" : "Password"}
+      <form method="post" onSubmit={(event) => void submit(event)}>
+        <fieldset disabled={!hydrated || busy} className="grid min-w-0 gap-4">
+          {mode === "sign-up" && (
+            <label className="grid gap-1 text-label font-semibold">
+              Name
+              <input
+                name="name"
+                autoComplete="name"
+                required
+                maxLength={100}
+                className={inputClass}
+              />
             </label>
-            <input
-              id="auth-password"
-              name="password"
-              type="password"
-              autoComplete={
-                mode === "sign-in" ? "current-password" : "new-password"
-              }
-              required
-              minLength={mode === "sign-in" ? undefined : minimumPasswordLength}
-              maxLength={128}
-              aria-describedby={
-                mode === "sign-in" ? undefined : "auth-password-help"
-              }
-              className={inputClass}
-            />
-            {mode !== "sign-in" && (
-              <p
-                id="auth-password-help"
-                className="text-caption font-normal text-muted"
-              >
-                Use at least {minimumPasswordLength} characters.
-              </p>
-            )}
-          </div>
-        )}
-        <Button type="submit" disabled={busy}>
-          {labels[mode]}
-        </Button>
-        {githubEnabled && (mode === "sign-in" || mode === "sign-up") && (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void signInWithGitHub()}
-          >
-            Continue with GitHub
-          </Button>
-        )}
+          )}
+          {mode !== "reset-password" && (
+            <label className="grid gap-1 text-label font-semibold">
+              Email address
+              <input
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                className={inputClass}
+              />
+            </label>
+          )}
+          {needsPassword && (
+            <div className="grid gap-1 text-label font-semibold">
+              <label htmlFor="auth-password">
+                {mode === "reset-password" ? "New password" : "Password"}
+              </label>
+              <input
+                id="auth-password"
+                name="password"
+                type="password"
+                autoComplete={
+                  mode === "sign-in" ? "current-password" : "new-password"
+                }
+                required
+                minLength={
+                  mode === "sign-in" ? undefined : minimumPasswordLength
+                }
+                maxLength={128}
+                aria-describedby={
+                  mode === "sign-in" ? undefined : "auth-password-help"
+                }
+                className={inputClass}
+              />
+              {mode !== "sign-in" && (
+                <p
+                  id="auth-password-help"
+                  className="text-caption font-normal text-muted"
+                >
+                  Use at least {minimumPasswordLength} characters.
+                </p>
+              )}
+            </div>
+          )}
+          <Button type="submit">{labels[mode]}</Button>
+          {githubEnabled && (mode === "sign-in" || mode === "sign-up") && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => void signInWithGitHub()}
+            >
+              Continue with GitHub
+            </Button>
+          )}
+        </fieldset>
         {error && (
-          <p className="text-body text-danger" role="alert">
+          <p className="mt-4 text-body text-danger" role="alert">
             {error}
           </p>
         )}
         {message && (
-          <p className="text-body" role="status">
+          <p className="mt-4 text-body" role="status">
             {message}
           </p>
         )}
