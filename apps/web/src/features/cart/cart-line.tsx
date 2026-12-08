@@ -204,16 +204,19 @@ export function CartLine({
           </Button>
         )}
         {priced?.unitPriceCents != null && (
-          <Price
-            prefix="Unit price"
-            size="compact"
-            amount={formatCartPrice(priced.unitPriceCents)}
-            previousAmount={
-              priced.previousUnitPriceCents != null
-                ? formatCartPrice(priced.previousUnitPriceCents)
-                : undefined
-            }
-          />
+          <span className="inline-flex flex-wrap items-baseline gap-x-1 text-caption text-muted">
+            <Price
+              size="compact"
+              amount={formatCartPrice(priced.unitPriceCents)}
+              previousAmount={
+                priced.previousUnitPriceCents != null
+                  ? formatCartPrice(priced.previousUnitPriceCents)
+                  : undefined
+              }
+              className="gap-x-1 [&>span]:text-caption"
+            />
+            each
+          </span>
         )}
         <Button
           variant="ghost"
