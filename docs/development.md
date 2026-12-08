@@ -128,6 +128,16 @@ make seed
 
 Use a Stripe test card to pay in the Payment Element. Configure deployed ingress access logs to omit the query string on `/checkout/complete`, where Stripe can append a client secret before the app redirects to a clean URL. GitHub's manual Stripe checkout workflow uses the corresponding sandbox credentials. The required browser suite exercises the fake provider and needs no Stripe account. [Stripe test cards](https://docs.stripe.com/testing) · [Checkout architecture](architecture.md#checkout)
 
+## Hosted sandbox demo
+
+Follow the [deployment runbook](deployment.md) for dashboard setup, environment variable names, the one-off production catalog seed, and rollback. `make seed-production` is an explicit operator command for an empty Neon demo database. Use the direct connection and the same inventory encryption secret as Render.
+
+Run the dedicated anonymous smoke suite against any seeded stack by setting `PLAYWRIGHT_BASE_URL` to its web origin and running:
+
+```sh
+proto run pnpm -- --filter @eneba/e2e exec playwright test tests/production.spec.ts --grep @smoke
+```
+
 ## Checks and contract updates
 
 ```sh

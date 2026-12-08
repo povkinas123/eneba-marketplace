@@ -2,6 +2,12 @@
 
 The browser sends application requests to Next.js. The Next.js server renders pages and handles same-origin API requests. Go owns the HTTP contract, feature logic, and operation registration. PostgreSQL stores marketplace data. Compose publishes the web and PostgreSQL ports on loopback for local development. Go serves HTTP on the Compose network.
 
+## Hosted deployment
+
+Vercel serves the canonical Next.js origin, Render serves Go over HTTPS, and both use Neon's TLS connection pooler. Browsers still use the same-origin Next.js application and proxy. Go reads Better Auth keys and sends signed email callbacks through the canonical web origin. Stripe Workbench posts signed sandbox events directly to Render.
+
+The API runs Goose through the direct Neon connection before it serves requests. The Render `/healthz` and Vercel `/api/healthz` endpoints report the deployed revision without changing the versioned health contract. GitHub Actions verifies that Render and Vercel serve the passing `main` revision before production smoke. Catalog previews use the public read path and leave authentication and checkout to the canonical site. [Deployment runbook](deployment.md) · [ADR 0020](adr/0020-free-tier-deployment.md)
+
 ## Feature ownership
 
 Both apps reserve `home`, `catalog`, `search`, `cart`, `checkout`, `orders`, `account`, and `auth`.

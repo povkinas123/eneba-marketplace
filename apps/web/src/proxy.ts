@@ -2,6 +2,7 @@ import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
 import { authPath, safeReturnTo } from "@/lib/auth/return-to";
 import { cleanCheckoutReturnPath } from "@/lib/checkout-paths";
+import { isCatalogPreview } from "@/lib/deployment";
 
 function checkoutResponse(response: NextResponse) {
   response.headers.set("Cache-Control", "no-store");
@@ -10,9 +11,23 @@ function checkoutResponse(response: NextResponse) {
 }
 
 export function proxy(request: NextRequest) {
+  if (isCatalogPreview()) {
+    return new NextResponse(null, {
+      status: 404,
+      headers: {
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+      },
+    });
+  }
+
   const { pathname, search, searchParams, origin } = request.nextUrl;
   const checkout =
     pathname === "/checkout" || pathname.startsWith("/checkout/");
+  const account = pathname === "/account" || pathname.startsWith("/account/");
+  if (!checkout && !account && pathname !== "/auth/complete")
+    return NextResponse.next();
+
   const path = pathname + search;
 
   const clean =
@@ -47,5 +62,15 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/account/:path*", "/auth/complete", "/checkout/:path*"],
+  matcher: [
+    "/account/:path*",
+    "/auth/complete",
+    "/cart/:path*",
+    "/checkout/:path*",
+    "/forgot-password",
+    "/reset-password",
+    "/sign-in",
+    "/sign-up",
+    "/verify-email",
+  ],
 };

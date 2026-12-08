@@ -5,6 +5,7 @@ import {
   createServerApiClient,
 } from "@/lib/api/server";
 import { getAuthSession } from "@/lib/auth/server";
+import { isCatalogPreview } from "@/lib/deployment";
 import type {
   CartActionResult,
   CartChange,
@@ -25,6 +26,7 @@ type CartSelection = {
 };
 
 const unavailable = "We couldn’t refresh your cart. Try again.";
+const previewUnavailable = "Cart is unavailable in catalog previews.";
 
 function cartFailure(status: number) {
   if (status === 401) return "Sign in again to update your cart.";
@@ -109,6 +111,9 @@ async function priceCart(selection: CartSelection): Promise<CartActionResult> {
 export async function quoteCart(
   current: readonly CartIntent[],
 ): Promise<CartActionResult> {
+  if (isCatalogPreview())
+    return { status: "error", message: previewUnavailable };
+
   const lines = parseCartLines(current);
   if (!lines) return { status: "error", message: "This cart is invalid." };
 
@@ -186,6 +191,9 @@ async function mutateCart(
   change: CartChange,
   expectedUserId?: string | null,
 ): Promise<CartActionResult> {
+  if (isCatalogPreview())
+    return { status: "error", message: previewUnavailable };
+
   const lines = parseCartLines(current);
   if (!lines) return { status: "error", message: "This cart is invalid." };
 
@@ -241,6 +249,9 @@ export async function mergeGuestCart(
   snapshot: string,
   expectedUserId: string,
 ): Promise<CartMergeResult> {
+  if (isCatalogPreview())
+    return { status: "rejected", message: previewUnavailable };
+
   const guest =
     typeof snapshot === "string" && snapshot.length <= 8192
       ? parseGuestCart(snapshot)

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -31,6 +32,32 @@ func LoadConfig() (*pgxpool.Config, error) {
 		return nil, errors.New("invalid DATABASE_URL")
 	}
 	return config, nil
+}
+
+// LoadDirectConfig requires an explicit database URL for operations that hold session locks.
+func LoadDirectConfig() (*pgxpool.Config, error) {
+	dsn := os.Getenv("DATABASE_DIRECT_URL")
+	if dsn == "" {
+		return nil, errors.New("DATABASE_DIRECT_URL is required")
+	}
+	config, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, errors.New("invalid DATABASE_DIRECT_URL")
+	}
+	if isPoolerHost(config.ConnConfig.Host) {
+		return nil, errors.New("DATABASE_DIRECT_URL must use a direct PostgreSQL connection")
+	}
+	for _, fallback := range config.ConnConfig.Fallbacks {
+		if isPoolerHost(fallback.Host) {
+			return nil, errors.New("DATABASE_DIRECT_URL must use a direct PostgreSQL connection")
+		}
+	}
+	return config, nil
+}
+
+func isPoolerHost(host string) bool {
+	endpoint, _, _ := strings.Cut(strings.ToLower(host), ".")
+	return strings.HasSuffix(endpoint, "-pooler")
 }
 
 // Open creates a pool and verifies that it can connect within the caller's deadline.

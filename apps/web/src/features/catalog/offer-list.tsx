@@ -12,15 +12,15 @@ const ratings = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
 export function OfferList({
   offers,
   selectedOfferId,
-  pending,
+  pending = false,
   status,
   onChooseOffer,
 }: {
   offers: readonly ProductOffer[];
   selectedOfferId?: string;
-  pending: boolean;
-  status: ReactNode;
-  onChooseOffer: (offer: ProductOffer) => void;
+  pending?: boolean;
+  status?: ReactNode;
+  onChooseOffer?: (offer: ProductOffer) => void;
 }) {
   const featuredOffer = bestProductOffer(offers);
 
@@ -34,9 +34,11 @@ export function OfferList({
         <h2 id="seller-offers-title" className="text-title font-bold">
           Seller offers
         </h2>
-        <p className="text-body text-muted" role="status">
-          {status}
-        </p>
+        {onChooseOffer && (
+          <p className="text-body text-muted" role="status">
+            {status}
+          </p>
+        )}
       </div>
       {offers.length ? (
         <ul className="grid gap-3">
@@ -74,17 +76,19 @@ export function OfferList({
                     ) : undefined
                   }
                   action={
-                    <Button
-                      type="button"
-                      variant={featured ? "primary" : "secondary"}
-                      aria-label={`Add to cart from ${offer.seller.name}`}
-                      disabled={!available || pending}
-                      onClick={() => {
-                        onChooseOffer(offer);
-                      }}
-                    >
-                      Add to cart
-                    </Button>
+                    onChooseOffer && (
+                      <Button
+                        type="button"
+                        variant={featured ? "primary" : "secondary"}
+                        aria-label={`Add to cart from ${offer.seller.name}`}
+                        disabled={!available || pending}
+                        onClick={() => {
+                          onChooseOffer(offer);
+                        }}
+                      >
+                        Add to cart
+                      </Button>
+                    )
                   }
                 />
               </li>
