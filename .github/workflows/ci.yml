@@ -92,6 +92,8 @@ jobs:
       - *install
       - name: Install Chromium and OS dependencies
         run: proto run pnpm -- --filter @eneba/e2e exec playwright install --with-deps chromium
+      - name: Run Storybook accessibility tests in both themes
+        run: proto run moon -- run --base HEAD --head HEAD components:storybook-a11y
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Build Compose images
         uses: docker/bake-action@59cb1203cd42bcefd40a1b6d73b589e48c86040e # v7.5.0

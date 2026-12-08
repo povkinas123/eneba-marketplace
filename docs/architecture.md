@@ -13,6 +13,12 @@ Both apps reserve `home`, `catalog`, `search`, `cart`, `checkout`, `orders`, `ac
 
 Features can import their own code and shared infrastructure. Compose work spanning multiple features in route or HTTP composition code. Keep shared infrastructure independent of individual features. The shared ESLint flat config resolves aliases and relative imports and enforces the web boundaries. Go uses golangci-lint's depguard to block sibling feature packages, including stores and database packages. An architecture test also checks sibling imports and shared dependency direction. [Shared lint and formatting ADR](adr/0004-shared-lint-and-formatting.md)
 
+## Shared UI and theme
+
+`@repo/components` owns reusable presentational primitives and marketplace UI. Web routes and features supply display data, links, event handlers, and business behavior. Reusable UI imports use explicit package subpaths, such as `@repo/components/product-card`. Static components can render on the server. Interactive controls use Base UI through client entry points.
+
+The web root layout composes Header and Footer and the home page composes ProductCard with local fixture data. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
+
 ## HTTP contract
 
 Huma registers `GET /v1/healthz` on chi. The operation returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.

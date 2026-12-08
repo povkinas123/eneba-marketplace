@@ -10,9 +10,9 @@ These are elapsed-time estimates for GitHub-hosted Linux runners, excluding queu
 
 | Job | Checks | Warm | Cold |
 | --- | --- | --- | --- |
-| `moon` | Affected lint, formatting, type checks, unit tests, Go container integration tests, and builds | 1–3 min | 3–6 min |
-| `e2e` | Production images, Compose health checks, Chromium flows, and axe accessibility checks | 1–2 min | 3–5 min |
-| `codegen-fresh` | Fresh Go OpenAPI and TypeScript client artifacts compared with the tracked copies | 20–50 sec | 1–2 min |
+| `moon` | Affected lint, formatting, type checks, unit and contrast tests, Go container integration tests, and builds including static Storybook | 1–3 min | 3–6 min |
+| `e2e` | Storybook axe in both themes, production images, Compose health checks, Chromium flows, and page axe | 1–2 min | 3–5 min |
+| `codegen-fresh` | Fresh OpenAPI, client types, and theme artifacts compared with tracked copies | 20–50 sec | 1–2 min |
 | `docs` | Markdown lint and formatting, offline link and ADR checks, and checker unit tests | 15–40 sec | 40–90 sec |
 | `result` | Success of all four preceding jobs | Under 15 sec | Under 15 sec |
 
@@ -22,7 +22,8 @@ The setup action caches Proto's pinned tools. The pnpm store cache is keyed by t
 
 - Run `make check` for application checks or `make test-integration` with Docker running for the Go container test. To reproduce an affected run in a clone with `main`, use `proto run moon -- ci --base origin/main --head HEAD --include-relations :lint :typecheck :test :test-integration :build :format-check`.
 - After a one-time `proto run pnpm -- --filter @eneba/e2e exec playwright install chromium`, run `make up` and `make smoke`. Use `make logs` to diagnose startup. CI prints Compose logs and uploads available Playwright reports and test results on failure.
-- Run `make check-generated` to diagnose contract drift. If the API change is intentional, run `make generate` and commit both generated files.
+- Run `moon run components:storybook-a11y` after the Chromium install to reproduce component accessibility failures. The same stories run in light and dark, and Storybook treats axe violations as test errors.
+- Run `make check-generated` to diagnose generated-file drift. For intentional API changes, run `make generate`. For intentional theme changes, run `moon run components:generate-theme`. Review and commit the relevant outputs.
 - Run `make docs` for documentation failures. The pre-push hook checks local links, anchors, references, and the ADR index using Python's standard library.
 
 The local failure drill temporarily changed the health button's initial-status assertion from `Ready to check` to `Deliberately wrong`. `make test` exited with code 2 and Vitest reported one failure and one pass. After restoring the assertion, the same command passed both Vitest cases and the Go unit suite.

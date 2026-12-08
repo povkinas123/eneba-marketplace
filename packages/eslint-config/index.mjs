@@ -36,7 +36,7 @@ export function nextConfig(root) {
         },
         "boundaries/root-path": root,
         "boundaries/flag-as-external": {
-          customSourcePatterns: ["@eneba/api-client"],
+          customSourcePatterns: ["@eneba/api-client", "@repo/components/**"],
         },
         "boundaries/elements": [
           { type: "app", pattern: "src/app", partialMatch: false },

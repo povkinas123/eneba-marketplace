@@ -11,6 +11,14 @@ test.describe("server-rendered health", () => {
     await expect(
       page.getByRole("status", { name: "Server status" }),
     ).toHaveText("ok");
+    await expect(page.getByRole("banner")).toBeVisible();
+    await expect(page.getByRole("contentinfo")).toBeVisible();
+
+    const product = page.getByRole("article").filter({
+      has: page.getByRole("heading", { name: "Orbit Runner" }),
+    });
+    await expect(product).toBeVisible();
+    await expect(product).toHaveCSS("background-color", "rgb(50, 24, 101)");
   });
 });
 

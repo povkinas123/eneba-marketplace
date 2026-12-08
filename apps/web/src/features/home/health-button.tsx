@@ -1,5 +1,6 @@
 "use client";
 
+import { Button } from "@repo/components/button";
 import { useState } from "react";
 import { createBrowserApiClient } from "@/lib/api/browser";
 
@@ -21,14 +22,14 @@ export function HealthButton() {
   }
 
   return (
-    <div>
-      <button
+    <div className="grid justify-items-start gap-3">
+      <Button
         type="button"
         disabled={loading}
         onClick={() => void checkHealth()}
       >
         Recheck from browser
-      </button>
+      </Button>
       <p>
         Browser status:{" "}
         <output aria-label="Browser status">

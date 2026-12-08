@@ -1,4 +1,5 @@
 /.moon/hooks/
 /packages/api-client/openapi.json
 /packages/api-client/src/schema.generated.ts
+/packages/components/src/theme-tokens.ts
 /pnpm-lock.yaml

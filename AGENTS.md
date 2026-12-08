@@ -15,12 +15,14 @@ Run Make and Moon commands from the repository root.
 | `make logs` | — | Follow Compose service logs while diagnosing local failures. |
 | `make lint` | `moon run :lint repo:format-check` | Check TypeScript and Go source, formatting, and feature boundaries. |
 | `make typecheck` | `moon run :typecheck` | Generate Next.js route types and typecheck the web, API client, and browser suite. |
-| `make test` | `moon run web:test api:test` | Run Vitest and Go unit, HTTP, and feature-boundary tests. |
+| `make test` | `moon run web:test api:test components:test` | Run web, API, and component theme tests. |
 | `make test-integration` | `moon run api:test-integration` | Run Go testcontainers integration tests with Docker running. |
-| `make build` | `moon run web:build api:build` | Verify both production builds. |
+| `make build` | `moon run web:build api:build components:build` | Verify both production apps and build Storybook. |
 | `make generate` | `moon run api-client:generate` | Refresh the OpenAPI contract and TypeScript types after a Go API change. This runs `api:openapi` first. |
+| — | `moon run components:generate-theme` | Regenerate the shared CSS and TypeScript theme tokens. |
+| — | `moon run components:storybook-a11y` | Run component stories and axe in light and dark Chromium. |
 | — | `moon run api:openapi` | Export just the OpenAPI JSON when inspecting the Go contract. |
-| `make check-generated` | `moon run repo:codegen-fresh` | Verify both generated files match their sources without replacing the working copies. |
+| `make check-generated` | `moon run repo:codegen-fresh` | Diff the generated API and theme files against fresh output. |
 | `make docs` | `moon run repo:docs-lint repo:docs-format repo:docs-check repo:docs-test` | Check Markdown style, formatting, local links, and ADRs, and run the checker’s unit tests. |
 | `make check` | — | Run lint, typecheck, unit tests, builds, the generated-file check, and docs checks before marking a PR ready. |
 | `make smoke` | `moon run web:smoke` | Run the Playwright Chromium and axe suite against the healthy Compose stack after `make up`. |

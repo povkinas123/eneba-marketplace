@@ -5,6 +5,7 @@ node_modules/
 next-env.d.ts
 *.tsbuildinfo
 /apps/api/bin/
+/packages/components/storybook-static/
 playwright-report/
 test-results/
 __pycache__/

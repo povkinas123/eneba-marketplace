@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@eneba/api-client": "workspace:*",
+    "@repo/components": "workspace:*",
     "client-only": "catalog:",
     "next": "catalog:",
     "react": "catalog:",
@@ -13,6 +14,7 @@
   "devDependencies": {
     "@eneba/eslint-config": "workspace:*",
     "@eneba/tsconfig": "workspace:*",
+    "@tailwindcss/postcss": "catalog:",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
@@ -22,6 +24,7 @@
     "eslint": "catalog:",
     "jiti": "catalog:",
     "jsdom": "catalog:",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"
