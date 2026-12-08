@@ -251,7 +251,7 @@ Run `make docs` to check Markdown lint, formatting, repository links, and the AD
 
 ## Shared components
 
-Run Storybook from the repository root and use its theme toolbar to inspect the same component in light and dark. Open the seeded local web app to verify that its root layout renders Header and Footer and that Deals and New Releases render ProductCard. [Storybook](http://127.0.0.1:6006) · [Local web app](http://127.0.0.1:3000)
+Run Storybook from the repository root and use its theme toolbar to inspect the same component in light and dark. Open the seeded local web app to verify that its storefront layout renders Header and Footer and that Deals and New Releases render ProductCard. [Storybook](http://127.0.0.1:6006) · [Local web app](http://127.0.0.1:3000)
 
 ```sh
 moon run components:storybook

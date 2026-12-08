@@ -1,19 +1,25 @@
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { AuthCard } from "@/features/auth/auth-card";
 import { AuthForm } from "@/features/auth/auth-form";
 import { minimumPasswordLength } from "@/lib/auth/config";
 import { isDemoAuthWithoutEmail } from "@/lib/auth/demo";
+import { safeReturnTo } from "@/lib/auth/return-to";
 
-export default async function ForgotPasswordPage() {
-  await connection();
+export default async function VerifyEmailPage({
+  searchParams,
+}: PageProps<"/verify-email">) {
+  const { returnTo } = await searchParams;
   if (isDemoAuthWithoutEmail()) notFound();
 
   return (
-    <AuthCard title="Forgot password">
+    <AuthCard
+      title="Resend verification email"
+      description="Enter the email address you used to create your account."
+    >
       <AuthForm
-        mode="forgot-password"
+        mode="verify-email"
         minimumPasswordLength={minimumPasswordLength}
+        returnTo={safeReturnTo(returnTo)}
       />
     </AuthCard>
   );
