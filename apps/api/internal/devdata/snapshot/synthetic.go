@@ -40,6 +40,13 @@ func NewSynthetic() Snapshot {
 		{Code: "europe", Name: "Europe"},
 		{Code: "lithuania", Name: "Lithuania"},
 	}
+	genres := []Genre{
+		{Code: "action", Name: "Action"},
+		{Code: "adventure", Name: "Adventure"},
+		{Code: "puzzle", Name: "Puzzle"},
+		{Code: "racing", Name: "Racing"},
+		{Code: "simulation", Name: "Simulation"},
+	}
 	for _, category := range Categories() {
 		block := HomeBlock{Slug: "demo-" + category.Slug, Title: category.Title}
 		for index := range ProductsPerCategory {
@@ -55,6 +62,11 @@ func NewSynthetic() Snapshot {
 				product.Kind, product.Platform = "gift_card", "Gift Card"
 				product.Name = fmt.Sprintf("%s Gift Card · €%d", titles[index/len(denominations)], value)
 				price = int64(value * 100)
+			} else {
+				product.Genres = []Genre{genres[index%len(genres)]}
+				if index%4 == 0 {
+					product.Genres = append(product.Genres, genres[(index+1)%len(genres)])
+				}
 			}
 			offer := Offer{ProductSlug: product.Slug, SellerSlug: "demo-store", PriceCents: price}
 			if product.Kind == "game" && index%5 == 0 {

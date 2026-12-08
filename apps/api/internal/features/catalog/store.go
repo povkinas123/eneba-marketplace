@@ -24,10 +24,11 @@ type Product struct {
 
 type Store struct {
 	queries *catalogsql.Queries
+	pool    *pgxpool.Pool
 }
 
 func NewStore(pool *pgxpool.Pool) *Store {
-	return &Store{queries: catalogsql.New(pool)}
+	return &Store{queries: catalogsql.New(pool), pool: pool}
 }
 
 func (s *Store) GetActiveProductBySlug(ctx context.Context, slug string) (Product, error) {

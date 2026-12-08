@@ -16,6 +16,192 @@
         ],
         "type": "object"
       },
+      "CatalogFacetOption": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label",
+          "count"
+        ],
+        "type": "object"
+      },
+      "CatalogFacets": {
+        "additionalProperties": false,
+        "properties": {
+          "genre": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogFacetOption"
+            },
+            "type": "array"
+          },
+          "platform": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogFacetOption"
+            },
+            "type": "array"
+          },
+          "price": {
+            "$ref": "#/components/schemas/CatalogPriceFacet"
+          },
+          "region": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogFacetOption"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "type": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogFacetOption"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "platform",
+          "region",
+          "genre",
+          "type",
+          "price",
+          "total"
+        ],
+        "type": "object"
+      },
+      "CatalogPriceFacet": {
+        "additionalProperties": false,
+        "properties": {
+          "max_cents": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "min_cents": {
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "min_cents",
+          "max_cents"
+        ],
+        "type": "object"
+      },
+      "CatalogProduct": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "enum": [
+              "EUR"
+            ],
+            "type": "string"
+          },
+          "image_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "price_cents": {
+            "description": "Cheapest stocked active offer, or null when sold out",
+            "format": "int64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "region": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "slug",
+          "name",
+          "platform",
+          "region",
+          "type",
+          "image_url",
+          "price_cents",
+          "currency"
+        ],
+        "type": "object"
+      },
+      "CatalogProductPage": {
+        "additionalProperties": false,
+        "properties": {
+          "facets": {
+            "$ref": "#/components/schemas/CatalogFacets"
+          },
+          "page": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "page_size": {
+            "format": "int32",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/CatalogProduct"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "products",
+          "page",
+          "page_size",
+          "total",
+          "facets"
+        ],
+        "type": "object"
+      },
       "CategoryTile": {
         "additionalProperties": false,
         "properties": {
@@ -697,6 +883,341 @@
           }
         },
         "summary": "Get homepage new releases"
+      }
+    },
+    "/v1/products": {
+      "get": {
+        "operationId": "listProducts",
+        "parameters": [
+          {
+            "description": "Exact platform labels, including case and punctuation",
+            "explode": true,
+            "in": "query",
+            "name": "platform",
+            "schema": {
+              "description": "Exact platform labels, including case and punctuation",
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "region",
+            "schema": {
+              "items": {
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "genre",
+            "schema": {
+              "items": {
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "items": {
+                "enum": [
+                  "game",
+                  "gift_card"
+                ],
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Inclusive minimum in EUR cents",
+            "explode": false,
+            "in": "query",
+            "name": "min_price_cents",
+            "schema": {
+              "description": "Inclusive minimum in EUR cents",
+              "format": "int64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive maximum in EUR cents",
+            "explode": false,
+            "in": "query",
+            "name": "max_price_cents",
+            "schema": {
+              "description": "Inclusive maximum in EUR cents",
+              "format": "int64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "format": "int32",
+              "maximum": 1000000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "page_size",
+            "schema": {
+              "default": 24,
+              "format": "int32",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "default": "name_asc",
+              "enum": [
+                "name_asc",
+                "price_asc",
+                "price_desc",
+                "newest"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogProductPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "List catalog products"
+      }
+    },
+    "/v1/products/facets": {
+      "get": {
+        "operationId": "getProductFacets",
+        "parameters": [
+          {
+            "description": "Exact platform labels, including case and punctuation",
+            "explode": true,
+            "in": "query",
+            "name": "platform",
+            "schema": {
+              "description": "Exact platform labels, including case and punctuation",
+              "items": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "region",
+            "schema": {
+              "items": {
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "genre",
+            "schema": {
+              "items": {
+                "maxLength": 64,
+                "pattern": "^[a-z0-9]+([-_][a-z0-9]+)*$",
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "explode": true,
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "items": {
+                "enum": [
+                  "game",
+                  "gift_card"
+                ],
+                "type": "string"
+              },
+              "maxItems": 20,
+              "type": [
+                "array",
+                "null"
+              ]
+            }
+          },
+          {
+            "description": "Inclusive minimum in EUR cents",
+            "explode": false,
+            "in": "query",
+            "name": "min_price_cents",
+            "schema": {
+              "description": "Inclusive minimum in EUR cents",
+              "format": "int64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive maximum in EUR cents",
+            "explode": false,
+            "in": "query",
+            "name": "max_price_cents",
+            "schema": {
+              "description": "Inclusive maximum in EUR cents",
+              "format": "int64",
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogFacets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "summary": "Get catalog facet counts"
       }
     }
   }

@@ -41,11 +41,17 @@ type Product struct {
 	Kind      string   `json:"kind"`
 	Platform  string   `json:"platform"`
 	Regions   []Region `json:"regions"`
+	Genres    []Genre  `json:"genres,omitempty"`
 	ImageURL  *string  `json:"image_url"`
 	SourceURL *string  `json:"source_url"`
 }
 
 type Region struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+type Genre struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
 }
@@ -127,6 +133,9 @@ func Write(path string, value Snapshot) error {
 		regions := slices.Clone(value.Products[i].Regions)
 		slices.SortFunc(regions, func(a, b Region) int { return strings.Compare(a.Code, b.Code) })
 		value.Products[i].Regions = regions
+		genres := slices.Clone(value.Products[i].Genres)
+		slices.SortFunc(genres, func(a, b Genre) int { return strings.Compare(a.Code, b.Code) })
+		value.Products[i].Genres = genres
 	}
 
 	return WriteJSON(path, value)
@@ -216,6 +225,13 @@ func validateProduct(product Product, source string) error {
 			return fmt.Errorf("invalid or duplicate region for product %q", product.Slug)
 		}
 		codes[region.Code] = true
+	}
+	clear(codes)
+	for _, genre := range product.Genres {
+		if strings.TrimSpace(genre.Name) == "" || !IsSlug(genre.Code) || codes[genre.Code] {
+			return fmt.Errorf("invalid or duplicate genre for product %q", product.Slug)
+		}
+		codes[genre.Code] = true
 	}
 	if product.ImageURL != nil && !validWebPath(*product.ImageURL) {
 		return fmt.Errorf("invalid image URL for product %q", product.Slug)
