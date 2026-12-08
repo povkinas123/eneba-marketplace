@@ -44,10 +44,8 @@ test("the guest cart updates quantity and survives reload before removal", async
     otherTab.getByRole("link", { name: "Cart 1 item" }),
   ).toBeVisible();
 
-  await quantity.focus();
-  await quantity.press("ArrowUp");
+  await line.getByRole("button", { name: "Increase quantity" }).click();
   await expect(quantity).toHaveValue("2");
-  await quantity.press("Enter");
   await expect(orderSummary(page)).toContainText("€11.98");
   await expect(page.getByRole("link", { name: "Cart 2 items" })).toBeVisible();
   await expect(
@@ -107,10 +105,18 @@ test("a fresh quote reports a changed price and preserves a blocked quantity", a
     await expect(line).toContainText("€5.00");
     await expect(line).toContainText("€5.99");
     await expect(line).toContainText(/only 3/i);
-    await expect(orderSummary(returningShopper)).toContainText("€0.00");
+    const summary = orderSummary(returningShopper);
+    await expect(summary).toContainText("Available items subtotal");
+    await expect(summary).toContainText("€0.00");
+    await expect(summary.getByRole("link", { name: "Checkout" })).toHaveCount(
+      0,
+    );
 
-    await quantity.fill("3");
-    await line.getByRole("button", { name: "Update quantity" }).click();
+    await summary.getByRole("link", { name: "Review availability" }).click();
+    await expect(line).toBeFocused();
+    await line.getByRole("button", { name: "Reduce to 3" }).click();
+    await expect(quantity).toHaveValue("3");
+    await expect(summary.getByRole("link", { name: "Checkout" })).toBeVisible();
     await expect(orderSummary(returningShopper)).toContainText("€17.97");
     await expect(
       returningShopper.getByRole("link", { name: "Cart 3 items" }),
@@ -156,7 +162,11 @@ for (const viewport of [
   }) => {
     await page.setViewportSize(viewport);
     await addSellerOffer(page);
-    await expect(orderSummary(page)).toContainText("€5.99");
+    const summary = orderSummary(page);
+    await expect(summary).toContainText("€5.99");
+    await expect(
+      summary.getByRole("link", { name: "Checkout" }),
+    ).toBeInViewport();
     const { violations } = await new AxeBuilder({ page })
       .withTags([
         "wcag2a",
