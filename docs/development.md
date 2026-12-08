@@ -84,6 +84,8 @@ When using your own `DATABASE_URL`, provision the three extensions on that datab
 
 `make seed` loads the committed versioned EUR catalog into migrated local PostgreSQL. It accepts a loopback address, localhost, or a Unix socket. Repeat seeding to apply data changes while retaining catalog IDs, existing inventory reservations, and the homepage layout. The seed retains snapshot MSRP and adds synthetic release dates for demo games. Bestsellers displays an empty state until orders qualify for the next refresh. To use a different local file, run the Go command with `--snapshot PATH`.
 
+The storefront serves original demo artwork from [the web app's public assets](../apps/web/public/seed) when a synthetic product has no image URL. The fallback also covers catalogs seeded before those assets were added.
+
 Regenerate the deterministic synthetic snapshot from the repository root.
 
 ```sh

@@ -6,6 +6,7 @@ import {
 } from "@/lib/api/server";
 import { getAuthSession } from "@/lib/auth/server";
 import { isCatalogPreview } from "@/lib/deployment";
+import { productImageUrl } from "@/lib/product-image";
 import type {
   CartActionResult,
   CartChange,
@@ -95,7 +96,7 @@ async function priceCart(selection: CartSelection): Promise<CartActionResult> {
           productSlug: line.product?.slug ?? null,
           productPlatform: line.product?.platform ?? null,
           productRegion: line.product?.region ?? null,
-          productImageUrl: line.product?.image_url ?? null,
+          productImageUrl: productImageUrl(line.product),
           sellerName: line.seller?.name ?? null,
           sellerSlug: line.seller?.slug ?? null,
           status: line.status,

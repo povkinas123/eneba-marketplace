@@ -2,6 +2,7 @@ import "server-only";
 
 import type { Metadata } from "next";
 import { isCatalogPreview } from "@/lib/deployment";
+import { productImageUrl } from "@/lib/product-image";
 import { productPath } from "@/lib/product-path";
 import type { ProductDetail, ProductOffer } from "./catalog-types";
 
@@ -21,7 +22,7 @@ function productImages(product: ProductDetail) {
   const origin = siteOrigin();
   const sources = product.gallery.length
     ? product.gallery.map((image) => image.url)
-    : [product.image_url];
+    : [productImageUrl(product)];
   return sources.flatMap((source) => {
     if (!source) return [];
     try {
