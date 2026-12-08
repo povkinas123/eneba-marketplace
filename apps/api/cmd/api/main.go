@@ -19,10 +19,12 @@ import (
 	"eneba.local/monorepo/apps/api/internal/features/catalog"
 	"eneba.local/monorepo/apps/api/internal/features/home"
 	"eneba.local/monorepo/apps/api/internal/features/home/blocks/bestsellers"
+	"eneba.local/monorepo/apps/api/internal/features/orders"
 	"eneba.local/monorepo/apps/api/internal/features/search"
 	"eneba.local/monorepo/apps/api/internal/httpapi"
 	"eneba.local/monorepo/apps/api/internal/platform/authn"
 	"eneba.local/monorepo/apps/api/internal/platform/db"
+	"eneba.local/monorepo/apps/api/internal/platform/keycipher"
 )
 
 const defaultOpenAPIPath = "../../packages/api-client/openapi.json"
@@ -67,6 +69,13 @@ func serve() error {
 	if err != nil {
 		return err
 	}
+	var orderCipher *keycipher.Cipher
+	if key := os.Getenv(keycipher.Env); key != "" {
+		orderCipher, err = keycipher.New(key)
+		if err != nil {
+			return err
+		}
+	}
 	config, err := db.LoadConfig()
 	if err != nil {
 		return err
@@ -95,6 +104,7 @@ func serve() error {
 	}
 	router, _ := httpapi.New(
 		home.NewService(pool), catalog.NewStore(pool), search.NewStore(pool), cart.NewStore(pool),
+		orders.NewStore(pool, orderCipher),
 		httpapi.Authentication{
 			VerifyToken:    verifier.Verify,
 			ResolveProfile: account.NewStore(pool).ResolveProfile,
@@ -123,7 +133,7 @@ func serve() error {
 }
 
 func exportOpenAPI(output string) error {
-	_, spec := httpapi.New(nil, nil, nil, nil, httpapi.Authentication{})
+	_, spec := httpapi.New(nil, nil, nil, nil, nil, httpapi.Authentication{})
 	data, err := json.MarshalIndent(spec, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode OpenAPI: %w", err)

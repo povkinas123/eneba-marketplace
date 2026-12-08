@@ -113,7 +113,7 @@ make seed-account ACCOUNT_FIXTURE_EMAIL=shopper@example.test
 
 Open Orders from the account navigation. The fixtures include placed, fulfilled, and cancelled orders. The fulfilled order has two synthetic keys for the reveal and copy flow. The fixture command targets the selected verified account, reuses deterministic IDs, and leaves regular catalog seeding separate.
 
-The local startup and fixture commands share an ignored encryption key file. For deployment, supply `ORDER_KEYS_SECRET` to Go from the secret store. Retain the same key while stored ciphertext uses it. [Account architecture](architecture.md#account-and-orders)
+The local startup and fixture commands share the ignored `.env.orders.local` encryption key file. For deployment, supply `ORDER_KEYS_SECRET` to Go from the secret store. Retain the same key while stored ciphertext uses it. [Account architecture](architecture.md#account-and-orders)
 
 ## Checks and contract updates
 

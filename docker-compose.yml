@@ -57,6 +57,7 @@ services:
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-eneba-api}
       AUTH_JWKS_URL: http://web:3000/api/auth/jwks
       WEB_INTERNAL_ORIGIN: http://web:3000
+      ORDER_KEYS_SECRET: ${ORDER_KEYS_SECRET:-}
       EMAIL_HMAC_SECRET: ${EMAIL_HMAC_SECRET:-}
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/v1/healthz"]

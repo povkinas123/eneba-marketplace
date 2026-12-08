@@ -2,9 +2,10 @@
 
 import { Button } from "@repo/components/button";
 import Link from "next/link";
-import { useState, useSyncExternalStore, type SubmitEvent } from "react";
+import { useState, type SubmitEvent } from "react";
 import { authClient } from "@/lib/auth/client";
 import { authPath, safeReturnTo } from "@/lib/auth/return-to";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type Mode =
   "sign-in" | "sign-up" | "forgot-password" | "reset-password" | "verify-email";
@@ -20,7 +21,6 @@ const labels = {
 const inputClass =
   "min-h-10 w-full rounded-control border border-control bg-surface px-3 text-body text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 const linkClass = "font-semibold underline underline-offset-4";
-const subscribeToHydration = () => () => undefined;
 
 function readValue(form: FormData, name: string) {
   const value = form.get(name);
@@ -40,11 +40,7 @@ export function AuthForm({
   minimumPasswordLength: number;
   token?: string;
 }) {
-  const hydrated = useSyncExternalStore(
-    subscribeToHydration,
-    () => true,
-    () => false,
-  );
+  const hydrated = useHydrated();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");

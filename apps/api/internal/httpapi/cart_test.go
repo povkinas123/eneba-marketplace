@@ -61,7 +61,7 @@ func (f *cartFixture) MergeGuest(_ context.Context, profile, guestID uuid.UUID, 
 
 func TestCartQuoteContract(t *testing.T) {
 	fixture := &cartFixture{}
-	router, spec := New(nil, nil, nil, fixture, Authentication{})
+	router, spec := New(nil, nil, nil, fixture, nil, Authentication{})
 	offer := uuid.New()
 	body := fmt.Sprintf(`{"lines":[{"offer_id":%q,"quantity":2,"expected_unit_price_cents":0}]}`, offer)
 	response := serveCartRequest(t, router, http.MethodPost, "/v1/cart/quote", body, uuid.Nil)
@@ -87,7 +87,7 @@ func TestCartQuoteContract(t *testing.T) {
 
 func TestCartQuoteValidation(t *testing.T) {
 	// Invalid and empty selections must finish before the store queries PostgreSQL.
-	router, _ := New(nil, nil, nil, cart.NewStore(nil), Authentication{})
+	router, _ := New(nil, nil, nil, cart.NewStore(nil), nil, Authentication{})
 	const valid = `{"offer_id":"3f776ec2-4c65-497a-8bbf-c2275634c235","quantity":1}`
 	for name, body := range map[string]string{
 		"missing lines": `{}`,
@@ -118,7 +118,7 @@ func TestCartQuoteValidation(t *testing.T) {
 func TestCartSignedInRoutes(t *testing.T) {
 	fixture := &cartFixture{}
 	offer, profile := uuid.New(), uuid.New()
-	router, spec := New(nil, nil, nil, fixture, testAuthentication(profile))
+	router, spec := New(nil, nil, nil, fixture, nil, testAuthentication(profile))
 	offerPath := "/v1/cart/items/" + offer.String()
 	for _, step := range []struct {
 		method, path, body string
@@ -154,7 +154,7 @@ func TestCartSignedInRoutes(t *testing.T) {
 
 func TestCartQuoteUnavailableSanitizesError(t *testing.T) {
 	const privateMessage = "private database detail"
-	router, _ := New(nil, nil, nil, &cartFixture{quoteError: errors.New(privateMessage)}, Authentication{})
+	router, _ := New(nil, nil, nil, &cartFixture{quoteError: errors.New(privateMessage)}, nil, Authentication{})
 	response := serveCartRequest(t, router, http.MethodPost, "/v1/cart/quote", `{"lines":[]}`, uuid.Nil)
 	if response.Code != http.StatusServiceUnavailable || strings.Contains(response.Body.String(), privateMessage) {
 		t.Fatalf("upstream failure response = %d, %s", response.Code, response.Body)
@@ -192,7 +192,7 @@ func testAuthentication(profile uuid.UUID) Authentication {
 func TestGuestCartMergeContract(t *testing.T) {
 	fixture := &cartFixture{}
 	guest, offer, profile := uuid.New(), uuid.New(), uuid.New()
-	router, spec := New(nil, nil, nil, fixture, testAuthentication(profile))
+	router, spec := New(nil, nil, nil, fixture, nil, testAuthentication(profile))
 	body := fmt.Sprintf(`{"guest_cart_id":%q,"lines":[{"offer_id":%q,"quantity":2}]}`, guest, offer)
 	response := serveCartRequest(t, router, http.MethodPost, "/v1/cart/merge", body, profile)
 	if response.Code != http.StatusOK || fixture.guestID != guest || fixture.profile != profile || !strings.Contains(response.Body.String(), offer.String()) {
