@@ -39,7 +39,7 @@ Keep `MIGRATE_ON_START` unset on Vercel. Keep the direct database connection on 
    ```
 
 3. Deploy the API from the verified Git SHA in Production. Confirm the canonical API's `/healthz` reports `status: "ok"` and the full `sha`. Confirm Vercel Schedules lists an enabled `maintenance` schedule for this deployment. Inspect a run for a `204` response on `POST /internal/maintenance`. Vercel sends the deployment's `CRON_SECRET` in the authorization header. A POST without that header should return `401`. [Handling scheduled runs](https://vercel.com/docs/schedules/handle-runs)
-4. Confirm the frontend's Production and Preview `API_ORIGIN` settings point to the new API. Deploy the frontend from the same Git SHA in Production. Confirm the canonical storefront's `/api/healthz` reports `status: "ok"`, the same full `sha`, and the frontend deployment ID.
+4. Confirm the frontend's Production and Preview `API_ORIGIN` settings point to the new API. Deploy the frontend from the same Git SHA in Production. Confirm the canonical storefront's `/api/healthz` reports `status: "ok"`, the same full `sha`, and the frontend deployment ID. For an existing catalog, [backfill the artwork](#backfill-catalog-artwork) after the storefront serves the new assets.
 5. Run the anonymous smoke suite against the canonical storefront. If the checkout has no Playwright browser yet, install Chromium with `proto run pnpm -- --filter @eneba/e2e exec playwright install chromium`. After smoke, repeat both revision checks.
 
    ```sh
@@ -73,6 +73,16 @@ printf '%s\n' "$deployment_request" |
 ```
 
 Record the returned deployment ID and check the deployment dashboard until it serves the production alias. If Vercel requires initial project settings for a project's first deployment, use **Deployments → Create Deployment** in that project and enter the full green SHA, with the linked project settings and Production target. Build readiness alone does not confirm that an alias serves the release. Use the health checks above. [Vercel CLI API](https://vercel.com/docs/cli/api) · [Create a deployment](https://vercel.com/docs/rest-api/deployments/create-a-new-deployment) · [Dashboard deployment from a Git reference](https://vercel.com/docs/git#creating-a-deployment-from-a-git-reference)
+
+## Backfill catalog artwork
+
+New sandbox databases receive artwork URLs with the catalog seed. For a populated sandbox database, deploy the storefront first and confirm it serves `/seed/products/mosslight-harbor/cover.webp` and `/seed/products/orbit-workshop/gift-card.webp` from the canonical origin.
+
+Run the complete [catalog artwork SQL](../infra/postgres/demo-product-art.sql) in the Neon SQL Editor for the existing sandbox database. It fills blank or missing primary images on exact synthetic product matches and preserves existing images, gallery entries, and all other catalog and purchase data.
+
+The original sandbox seed should return `expected_products=400`, `matched_products=400`, `updated_products=399`, and `expected_images=400`. A rerun should return `updated_products=0`. The `preserved_other_images` count reports existing custom artwork. If `matched_products` is lower than expected, check the selected Neon branch and database and review catalog differences before taking further action.
+
+Purge the storefront's Data Cache after the update with `vercel cache purge --project eneba-marketplace --type data`. Open `/p/demo-nintendo-01`, `/p/demo-steam-02`, and `/p/demo-gift-cards-01` on the storefront to confirm the Orbit Workshop gallery, a new game cover, and a gift card image.
 
 ## Demo authentication without email
 

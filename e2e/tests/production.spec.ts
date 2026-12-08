@@ -38,7 +38,7 @@ test("renders artwork for game editions and gift cards @smoke", async ({
   const products = [
     ["demo-nintendo-02", "cover"],
     ["demo-gift-cards-11", "gift-card"],
-  ];
+  ] as const;
   for (const [slug, image] of products) {
     expect((await page.goto(`/p/${slug}`))?.status()).toBe(200);
     const artwork = page.getByRole("img", {
@@ -48,11 +48,7 @@ test("renders artwork for game editions and gift cards @smoke", async ({
       "src",
       `/seed/products/mosslight-harbor/${image}.webp`,
     );
-    await expect
-      .poll(() =>
-        artwork.evaluate((element: HTMLImageElement) => element.naturalWidth),
-      )
-      .toBeGreaterThan(0);
+    await expect(artwork).toHaveJSProperty("naturalWidth", 960);
   }
 });
 
