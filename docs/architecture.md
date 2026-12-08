@@ -147,7 +147,47 @@ The guest browser stores offer IDs, requested quantities, and the last quoted un
 
 `POST /v1/cart/quote` resolves the selected offers against active catalog products and available keys. It returns integer EUR prices and the subtotal for fully fillable lines. Price changes appear alongside the previous price. A stock shortage preserves the requested quantity and excludes its line from the subtotal until the shopper resolves it.
 
-The signed-in operations use profile-owned rows in `cart.carts` and `cart.items` and require a verified principal. Once authentication is connected, signed-in Server Actions expire that profile's stored-selection tag on successful writes and use the same live quote for pricing. [Cart and sign-in merge ADR](adr/0015-cart-intent-and-live-quotes.md)
+The signed-in operations use profile-owned rows in `cart.carts` and `cart.items` and require a verified principal. Reads and quotes bypass shared caches. After sign-in, a Go transaction combines guest and account quantities and records a receipt scoped to the profile and guest cart UUID. Matching retries return the current cart. The browser clears its acknowledged snapshot and requests a fresh quote. A rejected merge keeps the guest snapshot for the shopper to resolve. [Cart and sign-in merge ADR](adr/0015-cart-intent-and-live-quotes.md)
+
+## Authentication
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Next as Next.js
+    participant Auth as Better Auth
+    participant Go
+    Browser->>Next: POST /api/auth/sign-in/email
+    Next->>Auth: Check credentials and verified email
+    Auth-->>Browser: Database session and HttpOnly cookie
+    Browser->>Next: GET /api/v1/cart with cookie
+    Next->>Auth: Validate session and mint Go JWT
+    Next->>Go: GET /v1/cart with bearer JWT
+    Go->>Next: GET /api/auth/jwks on key refresh
+    Go->>Go: Verify JWT and resolve marketplace profile
+    Go-->>Browser: Cart through Next's typed proxy
+```
+
+The account layout and signed-in Server Actions verify the live Better Auth session. Go uses `keyfunc` and `golang-jwt/v5` to verify EdDSA signatures and requires the expected issuer, audience, expiration, and a UUID subject. Cart handlers use the profile linked to that subject. Huma's bearer declaration describes the same enforcement in OpenAPI. [Identity ADR](adr/0016-better-auth-and-api-identity.md)
+
+| Credential | Lifetime |
+| --- | --- |
+| Browser session | 7 days from sign-in |
+| Go API JWT | 5 minutes from issuance |
+| Email verification link | 24 hours |
+| Password reset token | 30 minutes, single use |
+
+Sign-out and reset revoke the relevant database sessions. A Go JWT minted before revocation can remain valid until its expiry.
+
+### Threat model
+
+- **CSRF.** Browser mutations use origin checks and host-only, HttpOnly, SameSite=Lax cookies with Secure on HTTPS. GitHub sign-in validates OAuth state and PKCE. The internal email POST authenticates the raw request with a separate HMAC key.
+- **Token leakage.** JWTs travel only between Next.js and Go. Auth and protected API responses bypass shared caches, and link landing pages suppress the referrer. Access logs and test artifacts omit credentials and link query strings. Go obtains public keys from its configured JWKS URL.
+- **Account enumeration.** Valid signup and reset submissions return the same success response for known and unknown addresses. Database-backed limits throttle auth forms, while email delivery runs after the response. Ingress must replace any configured client IP header before forwarding traffic.
+
+## Transactional email
+
+Better Auth schedules the verification and reset templates in Next.js. The internal order-delivered route verifies HMAC and timestamp, renders the order template, and returns delivery acceptance or failure to its Go caller. Mailpit captures local SMTP delivery. Resend uses the order event key to deduplicate retries during its 24-hour window. The five-minute signature window limits replay. Mailpit can capture repeated deliveries within that window. [Email ADR](adr/0017-transactional-email.md)
 
 ## Health request paths
 
