@@ -12,6 +12,7 @@ const credentials = {
   email: "shopper@example.test",
   password: "fixture-password-only",
 };
+const origin = "http://127.0.0.1:3000";
 const name = "Sandbox Shopper";
 
 function demoDatabase() {
@@ -33,7 +34,7 @@ function authFixture(
 }
 
 beforeEach(() => {
-  vi.stubEnv("SITE_ORIGIN", "http://127.0.0.1:3000");
+  vi.stubEnv("SITE_ORIGIN", origin);
   vi.stubEnv("BETTER_AUTH_SECRET", "a-test-only-auth-signing-secret-for-ci");
   vi.stubEnv("DATABASE_URL", "postgres://example.test/unused");
 });
@@ -84,10 +85,13 @@ it("verifies an existing unverified shopper only after successful demo password 
     (await internalAdapter.findUserById(signup.user.id))?.emailVerified,
   ).toBe(false);
 
-  const response = await demo.auth.api.signInEmail({
-    body: credentials,
-    asResponse: true,
-  });
+  const response = await demo.auth.handler(
+    new Request(`${origin}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: origin },
+      body: JSON.stringify(credentials),
+    }),
+  );
   expect(response.status).toBe(200);
   const cookies = response.headers
     .getSetCookie()
