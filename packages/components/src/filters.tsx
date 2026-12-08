@@ -8,6 +8,7 @@ import { Disclosure } from "./disclosure";
 export type FilterOption = {
   value: string;
   label: string;
+  count?: number;
   disabled?: boolean;
 };
 
@@ -56,6 +57,7 @@ export function Filters({
                   <Checkbox
                     key={option.value}
                     label={option.label}
+                    count={option.count}
                     checked={
                       selected[group.id]?.includes(option.value) ?? false
                     }

@@ -82,7 +82,28 @@ This runs lint, typecheck, web and Go unit tests, component unit and contrast te
 
 Run `make test-integration` with Docker running for the Go container suite, including the migration round trip. Testcontainers verifies catalog and homepage queries against migrated PostgreSQL and builds the production API image to check its health endpoint over HTTP with a database attached.
 
-### Homepage smoke tests
+### Catalog query plans
+
+Rerun `make seed` after migrating a previously seeded development database to fill catalog type, region, and genre memberships. The migration keeps existing product IDs and listing fields.
+
+Seed the migrated database with `make seed` and run `ANALYZE` on `catalog.products`, `catalog.offers`, `catalog.keys`, and the two membership tables. Prepare the statements in the generated catalog `store.sql.go`. Use `EXPLAIN (ANALYZE, BUFFERS) EXECUTE` with `plan_cache_mode` set locally to `force_custom_plan` and then `force_generic_plan`. The listing parameters in order are platform, type, region, genre, minimum cents, maximum cents, sort, offset, and limit. The facets statement takes the first six.
+
+The measurements below are from PostgreSQL 18.7 on the 400-product seed and a rollback-only fixture with 20,000 additional games, two stocked offers per game, and 99% of added games on Steam. About 1.4% of added games were in Europe and 9% had the Adventure genre. The page size was 24. Price probes are the total loops on the active-offer index node.
+
+| Request | Rows returned | Seed price probes, custom / generic | Skewed price probes, custom / generic | Observed custom plan |
+| --- | --- | --- | --- | --- |
+| Name A to Z | 24 | 24 / 400 | 24 / 20,400 | Ordered active name index with one lateral price probe per returned row |
+| Newest | 24 | 24 / 400 | 24 / 20,400 | Ordered active creation index with one lateral price probe per returned row |
+| Nintendo + Game | 24 | 24 / 80 | 24 / 280 | Ordered name index with platform and type checks before price lookup |
+| Europe + Adventure | 24 | 24 / 28 | 24 / 53 | Ordered name index with membership checks. The larger fixture used reverse membership bitmap scans. |
+| €5–€15, price descending | 24 | 400 / 400 | 20,400 / 20,400 | Product scan, lateral active-offer lookup, price predicate, and bounded sort |
+| Steam + Game + Europe + Adventure + €5–€15 facets | 14 including summary | 400 / 400 | 20,400 / 20,400 | One materialized candidate scan with lateral prices, then facet joins and aggregates |
+
+The larger custom Name A to Z plan hit 185 buffers versus 143,125 for the generic plan. The ordered custom plan finished in about 0.14 ms versus 122 ms for the generic plan on this run. The listing transaction selects a custom plan locally. The platform and type index is available for selective plans that benefit from narrowing before sorting. The measured first page favored scanning the name index in order. The offer lookup used the existing active-price index. Its stock check used the partial available-key index on the seed and the offer-key index on the larger fixture.
+
+The facets query still performs one price probe per active product because exact self-excluding counts need broader candidates. On this run it took roughly 1 ms on the seed and 0.3 seconds on the larger fixture. The store throttles draft requests and cancels superseded requests. The measurement distinguishes exact facet work from fetching a limited sorted page.
+
+### Homepage and store smoke tests
 
 Run Chromium against a freshly migrated, seeded Compose stack dedicated to testing. For a second stack, use the same `COMPOSE_PROJECT_NAME`, `POSTGRES_PORT`, and `WEB_PORT` when starting it, seeding it, and running tests. Set `PLAYWRIGHT_BASE_URL` to its web origin.
 
@@ -93,7 +114,7 @@ make seed
 make smoke
 ```
 
-The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Axe checks the resolved homepage at desktop and mobile widths. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Axe checks desktop and mobile layouts, including the open filter drawer. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
 
 ### Feature boundaries and generated files
 

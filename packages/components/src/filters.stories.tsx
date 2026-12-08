@@ -21,7 +21,7 @@ const meta = {
         id: "platform",
         label: "Platform",
         options: [
-          { value: "steam", label: "Steam" },
+          { value: "steam", label: "Steam", count: 42 },
           { value: "xbox", label: "Xbox" },
           { value: "switch", label: "Nintendo Switch", disabled: true },
         ],
@@ -45,7 +45,9 @@ type Story = StoryObj<typeof meta>;
 
 export const Selection: Story = {
   play: async ({ args, canvas, userEvent }) => {
-    await userEvent.click(canvas.getByRole("checkbox", { name: "Steam" }));
+    const steam = canvas.getByRole("checkbox", { name: "Steam" });
+    await expect(steam).toHaveAccessibleDescription("42 matches");
+    await userEvent.click(steam);
     await expect(args.onSelectionChange).toHaveBeenCalledWith(
       "platform",
       "steam",

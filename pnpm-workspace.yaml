@@ -31,6 +31,7 @@ catalog:
   markdownlint: 0.42.2
   markdownlint-cli2: 0.24.2
   next: 16.5.1
+  nuqs: 2.10.3
   openapi-fetch: 0.17.0
   openapi-typescript: 7.13.0
   playwright: 1.65.2

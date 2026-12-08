@@ -14,7 +14,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="dark">
       <body className="flex flex-col bg-background font-sans text-body text-foreground">
-        <Header brand={brand} />
+        <Header brand={brand} links={[{ label: "Store", href: "/store" }]} />
         {children}
         <Footer
           brand={brand}
