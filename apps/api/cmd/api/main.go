@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"eneba.local/monorepo/apps/api/internal/httpapi"
+	"eneba.local/monorepo/apps/api/internal/platform/db"
 )
 
 const defaultOpenAPIPath = "../../packages/api-client/openapi.json"
@@ -29,6 +30,12 @@ func main() {
 func run(args []string) error {
 	if len(args) == 0 {
 		return serve()
+	}
+	if args[0] == "migrate" {
+		if len(args) != 2 || args[1] != "up" {
+			return errors.New("usage: api migrate up")
+		}
+		return migrateUp()
 	}
 	if args[0] != "openapi" {
 		return fmt.Errorf("unknown command %q", args[0])
@@ -46,6 +53,21 @@ func run(args []string) error {
 }
 
 func serve() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	config, err := db.LoadConfig()
+	if err != nil {
+		return err
+	}
+	startupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	pool, err := db.Open(startupCtx, config)
+	cancel()
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+
 	addr := os.Getenv("API_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"
@@ -57,8 +79,6 @@ func serve() error {
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	serveError := make(chan error, 1)
 	go func() {
 		slog.Info("Starting API", "addr", addr)

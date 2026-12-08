@@ -2,7 +2,7 @@
 
 ## Tools
 
-Install Git, Make, Python **3.9** or newer, and Proto **0.64.2** for host development. Ensure the Proto shims directory is on your `PATH`. Use Docker Engine and the Compose plugin for the container workflow. [Proto release](https://github.com/moonrepo/proto/releases/tag/v0.64.2)
+Install Git, Make, Python **3.9** or newer, and Proto **0.64.2** for host development. Ensure the Proto shims directory is on your `PATH`. Install Docker Engine and the Compose plugin for the local database and the container workflow. [Proto release](https://github.com/moonrepo/proto/releases/tag/v0.64.2)
 
 The repository pins Moon **2.6.8**, Node.js **26.14.0 LTS**, pnpm **12.26.0**, Go **1.27.4**, and golangci-lint **2.15.0** in `.prototools`. JavaScript library versions are defined in the workspace catalog. TypeScript **5.9.3** satisfies the OpenAPI generator’s TypeScript 5 peer range, and ESLint **9.39.5** satisfies the Next.js preset’s bundled plugin peers. Proto requires trust for the repository-local linter plugin pin. Review `.prototools`, then trust it and bootstrap the checkout.
 
@@ -12,7 +12,7 @@ make bootstrap
 make dev
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000). Next.js listens on port `3000`. Go defaults to `127.0.0.1:8080`. Stop the host servers before starting Compose on the same web port.
+`make dev` starts the local PostgreSQL service, applies migrations, and runs both app servers on the host. Next.js listens on port `3000` and Go defaults to `127.0.0.1:8080`. If you supply `DATABASE_URL`, `make dev` uses that database and leaves provisioning and migration to you. Stop the host servers before starting Compose on the same web port. [Local web app](http://127.0.0.1:3000)
 
 ## Docker Compose
 
@@ -22,14 +22,36 @@ docker compose ps
 make logs
 ```
 
-`make up` builds both images and waits for both HTTP health checks. Open the local web app and click **Recheck from browser** to exercise the proxy. The browser sees `/api/v1/healthz` on that origin. To check Go directly from its container, run `docker compose exec -T api wget -qO- http://127.0.0.1:8080/v1/healthz`. Use `make down` to stop the stack. [Local web app](http://127.0.0.1:3000)
+`make up` builds both application images, starts PostgreSQL, runs the one-shot Goose migration service, and waits for both HTTP health checks. Open the local web app and click **Recheck from browser** to exercise the proxy. The browser sees `/api/v1/healthz` on that origin. To check Go directly from its container, run `docker compose exec -T api wget -qO- http://127.0.0.1:8080/v1/healthz`. Use `make down` to stop the stack and retain the database volume. [Local web app](http://127.0.0.1:3000)
 
 | Variable | Local default | Compose value | Purpose |
 | --- | --- | --- | --- |
 | `API_ADDR` | `127.0.0.1:8080` | `0.0.0.0:8080` | Go’s bind address. |
 | `API_ORIGIN` | `http://127.0.0.1:8080` | `http://api:8080` | Next.js server-side Go origin. |
+| `DATABASE_URL` | Local `eneba` database on `127.0.0.1` | Local `eneba` database on `postgres:5432` | Server-side PostgreSQL connection for the API and migration runner. |
+| `POSTGRES_PORT` | `5432` | `5432` | Host loopback port for PostgreSQL and the default host Go connection. |
 
-Supply local overrides in the process environment or an ignored Next.js local environment file for web-only settings. Keep secret values in ignored environment files or the deployment secret store. Set `COMPOSE_PROJECT_NAME` and `WEB_PORT` to run a second Compose stack. Point Playwright at its web port with `PLAYWRIGHT_BASE_URL`. Use the same Compose project name with `make down`.
+Supply local overrides in the process environment or an ignored Next.js local environment file for web-only settings. Keep secret values in ignored environment files or the deployment secret store. Set `COMPOSE_PROJECT_NAME`, `WEB_PORT`, and `POSTGRES_PORT` to run a second Compose stack. Point Playwright at its web port with `PLAYWRIGHT_BASE_URL`. Use the same Compose project name with `make down`.
+
+### Database commands
+
+The local database uses the digest-pinned PostgreSQL 18.7 image and disposable development credentials. When it initializes a fresh volume, the image runs `infra/postgres/init.sql` to install `pg_trgm`, `unaccent`, and `citext`. Goose applies the application schema after initialization.
+
+```sh
+make migrate
+make migrations-check
+```
+
+`make migrate` starts the Compose database, builds the API image, and applies pending migrations using the same binary as `make up`. Repeating it on a current database succeeds. `make migrations-check` runs Goose up, down to version zero, and up again on a disposable Testcontainers database.
+
+`make db-reset` deletes all data in the selected Compose project's PostgreSQL volume. It stops the project's services, recreates the volume, and leaves PostgreSQL running with migrations applied. Start the apps again with `make up` or `make dev`. Stop any host app using the database before resetting it.
+
+When using your own `DATABASE_URL`, provision the three extensions on that database and apply migrations before starting the API.
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/postgres/init.sql
+proto run go -- -C apps/api run ./cmd/api migrate up
+```
 
 ## Checks and contract updates
 
@@ -39,7 +61,7 @@ make check
 
 This runs lint, typecheck, web and Go unit tests, component unit and contrast tests, production builds, the static Storybook build, the generated-file drift check, and documentation checks. See the [complete Make and Moon command table](../AGENTS.md#commands) to run a subset.
 
-Run the Go integration tests with `make test-integration` and Docker running. Testcontainers builds the production API image and starts a disposable container to check its health endpoint over HTTP. The browser suite runs in local Chromium against the production Compose stack. After installing workspace dependencies, install the Playwright browser once and then run the tests.
+Run `make test-integration` with Docker running for the Go container suite, including the migration round trip. Testcontainers verifies the catalog store against migrated PostgreSQL and builds the production API image to check its health endpoint over HTTP with a database attached. The browser suite runs in local Chromium against the production Compose stack. After installing workspace dependencies, install the Playwright browser once and then run the tests.
 
 ```sh
 pnpm --filter @eneba/e2e exec playwright install chromium
@@ -62,7 +84,9 @@ rm "$probe/probe.ts"
 rmdir "$probe"
 ```
 
-When a Go operation or schema changes, run `make generate`. This exports `packages/api-client/openapi.json` and regenerates `packages/api-client/src/schema.generated.ts`. Review and commit both files with the Go change. `make check-generated` compares the tracked API client and theme artifacts with fresh outputs from a temporary directory.
+When a Go HTTP operation or response schema changes, run `make generate`. This exports `packages/api-client/openapi.json` and regenerates `packages/api-client/src/schema.generated.ts`. Review and commit both files with the Go change.
+
+After changing a database migration or feature query, run `make generate-sqlc` with the pinned sqlc 1.31.1 generator. Commit the generated Go files with their SQL changes. `make check-generated` checks sqlc output alongside the API client and theme artifacts.
 
 Run `make docs` to check Markdown lint, formatting, repository links, and the ADR index. Bootstrap installs a Git pre-push hook that repeats the offline link and ADR check against the local working tree. Follow the [CI guide](ci.md) to reproduce an affected CI run.
 
@@ -92,5 +116,5 @@ make check-generated
 ## Troubleshooting
 
 - If port 3000 is occupied, stop the host Next.js process or the existing Compose stack before starting the other workflow.
-- If web reports the API is unavailable, check `API_ORIGIN`, `API_ADDR`, and the Go service logs. For Compose, confirm both services are healthy with `docker compose ps`.
-- If generated files drift, run `make generate` for API client outputs or `moon run components:generate-theme` for theme outputs, then review the diff.
+- If web reports the API is unavailable, check `API_ORIGIN`, `API_ADDR`, and the Go service logs. For Compose, run `docker compose ps --all` and check that PostgreSQL is healthy and `migrate` exited successfully.
+- If generated files drift, use `make generate` for API client outputs, `make generate-sqlc` for database code, or `moon run components:generate-theme` for theme outputs. Review the diff before committing.

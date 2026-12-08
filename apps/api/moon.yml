@@ -22,6 +22,8 @@ tasks:
         "1",
         "-timeout",
         "5m",
+        "-skip",
+        "^TestMigrationCycle$",
         "./integration",
       ]
     inputs:
@@ -29,6 +31,31 @@ tasks:
       - "/.dockerignore"
       - "/.prototools"
       - "/.moon/tools/**/*"
+      - "/docker-compose.yml"
+      - "/infra/postgres/init.sql"
+    options:
+      cache: false
+  migrations-check:
+    command:
+      [
+        "go",
+        "test",
+        "-tags",
+        "integration",
+        "-count",
+        "1",
+        "-timeout",
+        "5m",
+        "-run",
+        "^TestMigrationCycle$",
+        "./integration",
+      ]
+    inputs:
+      - "**/*"
+      - "/.prototools"
+      - "/.moon/tools/**/*"
+      - "/docker-compose.yml"
+      - "/infra/postgres/init.sql"
     options:
       cache: false
   openapi:

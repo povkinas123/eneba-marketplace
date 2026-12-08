@@ -1,6 +1,6 @@
 # Architecture
 
-The browser sends application requests to Next.js. The Next.js server renders pages and handles same-origin API requests. Go owns the HTTP contract, feature logic, and operation registration. In Compose, only the web service publishes a host port.
+The browser sends application requests to Next.js. The Next.js server renders pages and handles same-origin API requests. Go owns the HTTP contract, feature logic, and operation registration. PostgreSQL stores marketplace data. Compose publishes the web and PostgreSQL ports on loopback for local development. Go serves HTTP on the Compose network.
 
 ## Feature ownership
 
@@ -19,9 +19,42 @@ Features can import their own code and shared infrastructure. Compose work spann
 
 The web root layout composes Header and Footer and the home page composes ProductCard with local fixture data. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
 
+## PostgreSQL
+
+`cmd/api` opens and pings a pgx connection pool before serving HTTP and closes it after shutdown. The shared `internal/platform/db` package handles configuration and pool creation. The `migrate up` subcommand uses embedded migrations from `internal/platform/migrations` and serializes migration runners with a PostgreSQL advisory lock. In Compose, the migration service runs after database initialization, and the API starts after migration succeeds.
+
+Features own their stores and generated sqlc packages. Catalog reads active products by slug through its store. Search reads catalog data and can use the trigram index on active product names. See the [PostgreSQL ADR](adr/0009-postgresql-storage-and-migrations.md) for reservation and ownership rules and the [development guide](development.md#database-commands) for the local workflow.
+
+### Initial marketplace schema
+
+```mermaid
+erDiagram
+    ACCOUNT_PROFILES |o--o{ CART_CARTS : owns
+    CART_CARTS ||--o{ CART_ITEMS : contains
+    CART_CARTS ||--o{ CHECKOUT_ATTEMPTS : starts
+    ACCOUNT_PROFILES ||--o{ CHECKOUT_ATTEMPTS : owns_through_cart
+    CHECKOUT_ATTEMPTS ||--o| ORDERS_ORDERS : creates
+    ORDERS_ORDERS ||--o{ ORDERS_ITEMS : contains
+    CATALOG_PRODUCTS ||--o{ CATALOG_OFFERS : has
+    CATALOG_SELLERS ||--o{ CATALOG_OFFERS : lists
+    CATALOG_OFFERS ||--o{ CART_ITEMS : appears_in
+    CATALOG_OFFERS ||--o{ ORDERS_ITEMS : purchased_as
+    CATALOG_OFFERS ||--o{ CATALOG_KEYS : stocks
+    CHECKOUT_ATTEMPTS |o--o{ CATALOG_KEYS : reserves
+    ORDERS_ITEMS |o--o{ CATALOG_KEYS : receives
+    HOME_SECTIONS ||--o{ HOME_SECTION_PRODUCTS : contains
+    CATALOG_PRODUCTS ||--o{ HOME_SECTION_PRODUCTS : featured_in
+```
+
+Each seller can publish one offer per catalog product. An offer has a price and can hold multiple individual license keys. Carts group quantities by offer, checkout attempts belong to the profile that owns the cart, and an attempt can create at most one order. Order lines retain the product name, seller name, and unit price at purchase.
+
+Home owns the `home` schema because section titles and placement order belong to storefront merchandising. A product can appear in several sections, each with a different position. Every placement references the original catalog product.
+
+Commerce records use stable profile IDs. The auth feature will add Better Auth's `user`, `session`, `account`, and `verification` tables in an `auth` schema and link profiles to `auth."user"` through a unique foreign key. [PostgreSQL ADR](adr/0009-postgresql-storage-and-migrations.md#future-authentication)
+
 ## HTTP contract
 
-Huma registers `GET /v1/healthz` on chi. The operation returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.
+Huma registers `GET /v1/healthz` on chi. The liveness operation returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server and can run without a database. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.
 
 ## Health request paths
 

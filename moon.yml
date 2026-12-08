@@ -42,5 +42,6 @@ tasks:
       proto run node -- packages/components/scripts/gen-theme.mjs --out-dir "$tmpdir"
       diff -u packages/components/src/theme.css "$tmpdir/theme.css"
       diff -u packages/components/src/theme-tokens.ts "$tmpdir/theme-tokens.ts"
+      make check-sqlc
     options:
       cache: false

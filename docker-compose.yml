@@ -1,9 +1,47 @@
+x-database-environment: &database-environment
+  DATABASE_URL: postgres://eneba:eneba-local@postgres:5432/eneba?sslmode=disable
+
 services:
+  postgres:
+    image: postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    environment:
+      POSTGRES_USER: eneba
+      POSTGRES_PASSWORD: eneba-local
+      POSTGRES_DB: eneba
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test:
+        [
+          CMD-SHELL,
+          'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"',
+        ]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  migrate:
+    image: ${COMPOSE_PROJECT_NAME}-api
+    pull_policy: never
+    command: [migrate, up]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment: *database-environment
   api:
+    image: ${COMPOSE_PROJECT_NAME}-api
     build:
       context: .
       dockerfile: apps/api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
+      <<: *database-environment
       API_ADDR: 0.0.0.0:8080
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/v1/healthz"]
@@ -32,3 +70,6 @@ services:
       interval: 3s
       timeout: 2s
       retries: 10
+
+volumes:
+  postgres_data:
