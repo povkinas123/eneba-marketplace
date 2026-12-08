@@ -50,13 +50,49 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
     page.getByRole("heading", { name: "Profile", exact: true }),
   ).toBeVisible();
   await expect(page.getByText(email, { exact: true })).toBeVisible();
-  const displayName = page.getByLabel("Display name");
+  const editName = page.getByRole("button", { name: "Edit name" });
+  const displayName = page.getByRole("textbox", { name: "Display name" });
+  await expect(displayName).toHaveCount(0);
+  await editName.click();
+  await expect(displayName).toBeFocused();
+  await displayName.fill("Discarded name");
+  await displayName.press("Escape");
+  await expect(editName).toBeFocused();
+  await expect(
+    page.getByText("Account Smoke Shopper", { exact: true }),
+  ).toBeVisible();
+
+  await editName.click();
+  await expect(displayName).toHaveValue("Account Smoke Shopper");
+  await displayName.fill("   ");
+  const save = page.getByRole("button", { name: "Save profile" });
+  await save.click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Enter a display name of 1 to 100 characters.",
+  );
+  await checkAccessibility(page, "Profile editor with a validation error");
+
   await displayName.fill("Updated Account Shopper");
-  await page.getByRole("button", { name: "Save profile" }).click();
-  await expect(page.getByText(/profile (saved|updated)/i)).toBeVisible();
+  await save.click();
+  await expect(page.getByText("Profile saved.", { exact: true })).toBeVisible();
+  await expect(editName).toBeFocused();
   await page.reload();
-  await expect(displayName).toHaveValue("Updated Account Shopper");
+  await expect(
+    page.getByText("Updated Account Shopper", { exact: true }),
+  ).toBeVisible();
+  await expect(displayName).toHaveCount(0);
   await checkAccessibility(page, "Profile");
+
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page
+      .getByRole("navigation", { name: "Account", exact: true })
+      .getByRole("link", { name: "Profile", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await expect(editName).toBeVisible();
+  await checkAccessibility(page, "Mobile profile");
+  if (viewport) await page.setViewportSize(viewport);
 
   const otherContext = await browser.newContext({ baseURL });
   try {

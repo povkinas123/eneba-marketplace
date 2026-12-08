@@ -27,7 +27,8 @@ export function SignOutButton() {
   return (
     <div className="grid justify-items-start gap-2">
       <Button
-        variant="secondary"
+        variant="ghost"
+        className="min-h-11 px-2 text-muted"
         disabled={busy}
         onClick={() => void signOut()}
       >
