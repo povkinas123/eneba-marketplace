@@ -36,6 +36,18 @@ To repeat the capture, open each page in a signed-out Chromium session with Java
 - **Filters.** The desktop listing uses a 220px sidebar with collapsible groups and 20px inline heading padding. Price limits sit side by side in 40px-high recessed fields. The listing also shows sorting, applied filters, and checkbox groups. At 390px the listing exposes a 38px-high rounded sort and filter trigger and a 300px-wide filter panel. [Games listing](https://www.eneba.com/us/store/games)
 - **Buttons.** Desktop purchase actions are 35px high with 10px inline padding. The filled action marks the primary purchase and the outline marks an alternate action or an individual desktop seller action. The sampled filled button darkened during press and changed color when reached by Tab. The immediate hover sample matched its resting background. A disabled purchase action was not available in the sample. [Games listing](https://www.eneba.com/us/store/games) · [Elden Ring product page](https://www.eneba.com/us/steam-elden-ring-pc-steam-key-united-states)
 
+## Homepage blocks
+
+The project uses its own theme, banner artwork, and catalog data. The block designs follow these storefront placements. [Eneba homepage](https://www.eneba.com/us/)
+
+| Block | Storefront placement | Project adaptation |
+| --- | --- | --- |
+| `hero_banner` | Promotional carousel | Responsive campaign artwork and titles from the banner table. |
+| `deals` | Cheap Games promotion and product cards | Deal cards with current price and labelled MSRP. |
+| `bestsellers` | Top games and bestselling gift-card rows | Product cards ordered by recent units sold. |
+| `new_releases` | Upcoming games discovery section | Product cards for already released titles, ordered by editorial release date. |
+| `category_tiles` | Categories grid | Tiles for the enabled storefront collections. |
+
 ## Theme adaptations
 
 The package keeps the purple and yellow palette, strong price and action hierarchy, and compact spacing. Its light page uses `#f7f3ff` and its dark page uses `#241047`. Those colors, the system sans stack, and the sample content and artwork are project choices. The reference captures the public storefront's purple presentation.

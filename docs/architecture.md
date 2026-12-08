@@ -17,7 +17,7 @@ Features can import their own code and shared infrastructure. Compose work spann
 
 `@repo/components` owns reusable presentational primitives and marketplace UI. Web routes and features supply display data, links, event handlers, and business behavior. Reusable UI imports use explicit package subpaths, such as `@repo/components/product-card`. Static components can render on the server. Interactive controls use Base UI through client entry points.
 
-The web root layout composes Header and Footer and the home page composes ProductCard with local fixture data. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
+The web root layout composes Header and Footer, and the home product blocks reuse ProductCard. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
 
 ## PostgreSQL
 
@@ -46,7 +46,7 @@ erDiagram
     CATALOG_PRODUCTS ||--o{ HOME_SECTION_PRODUCTS : featured_in
 ```
 
-The local seed populates catalog products, sellers, offers, and synthetic inventory. Home blocks map to sections and ordered product placements. The additive `home.banners` table stores ordered banner records. [Catalog snapshot ADR](adr/0010-local-catalog-snapshot.md)
+The local seed populates catalog products, sellers, offers, and synthetic inventory. Snapshot collections populate sections with ordered product placements. The `home.banners` table stores ordered banner records and `home.new_releases` stores editorial release dates. A migration inserts the initial layout in `home.home_blocks`. [Catalog snapshot ADR](adr/0010-local-catalog-snapshot.md)
 
 Each seller can publish one offer per catalog product. An offer has a price and can hold multiple individual license keys. Carts group quantities by offer, checkout attempts belong to the profile that owns the cart, and an attempt can create at most one order. Order lines retain the product name, seller name, and unit price at purchase.
 
@@ -56,13 +56,76 @@ Commerce records use stable profile IDs. The auth feature will add Better Auth's
 
 ## HTTP contract
 
-Huma registers `GET /v1/healthz` on chi. The liveness operation returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server and can run without a database. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.
+Huma registers the health and homepage operations on chi. The liveness operation `GET /v1/healthz` returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server and can run without a database. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.
+
+## Homepage
+
+`GET /v1/home` reads enabled rows from `home.home_blocks` in database position order. The web route uses that layout on each request. Each known block fetches its own typed payload directly from Go and can stream independently. Next revalidates successful payloads after 60 seconds and tags them as `home:block:<id>`. Huma's layout schema keeps the type open so an older web deployment can skip an unknown type.
+
+A provider failure returns a sanitized `503` and logs the block type on Go. If web cannot fetch a payload, that section shows an unavailable state while its siblings render. A payload `404` hides a block that was disabled since the layout was read. A successful empty payload keeps the enabled section visible with an empty state.
+
+`GET /v1/home` returns the following initial layout.
+
+```json
+{
+  "blocks": [
+    {
+      "id": "hero-banner",
+      "type": "hero_banner",
+      "title": "Featured offers"
+    },
+    {
+      "id": "deals",
+      "type": "deals",
+      "title": "Deals"
+    },
+    {
+      "id": "bestsellers",
+      "type": "bestsellers",
+      "title": "Bestsellers"
+    },
+    {
+      "id": "new-releases",
+      "type": "new_releases",
+      "title": "New releases"
+    },
+    {
+      "id": "category-tiles",
+      "type": "category_tiles",
+      "title": "Categories"
+    }
+  ]
+}
+```
+
+`GET /v1/home/blocks/hero_banner` returns banner data from the development seed.
+
+```json
+{
+  "banners": [
+    {
+      "id": "demo-featured-catalog",
+      "title": "Explore the catalog",
+      "image_url": "/seed/banners/catalog.png",
+      "href": "/"
+    },
+    {
+      "id": "demo-featured-gift-cards",
+      "title": "Find a gift card",
+      "image_url": "/seed/banners/gift-cards.png",
+      "href": "/"
+    }
+  ]
+}
+```
+
+The Bestsellers provider reads 30-day quantities from placed and fulfilled orders in a materialized view, then checks the live catalog for an available offer. The API refreshes the view concurrently at startup and every five minutes under a database advisory lock. A refresh failure keeps the last committed view and the next tick retries. [Server-driven blocks ADR](adr/0011-server-driven-homepage.md)
 
 ## Health request paths
 
 | Caller | Path |
 | --- | --- |
-| Server Component | The home health panel waits for an incoming request. The server-only wrapper calls `GET /v1/healthz` directly on Go using `API_ORIGIN`. Next renders the result in the initial HTML. |
+| Server Component | The panel on `/health` waits for an incoming request. The server-only wrapper calls `GET /v1/healthz` directly on Go using `API_ORIGIN`. Next renders the result in the initial HTML. |
 | Client Component | The health button uses the browser wrapper, which builds its base URL from the current origin and `/api`. The typed operation becomes `GET /api/v1/healthz`. The Next catch-all Route Handler dispatches the allowlisted operation with the server wrapper and returns Go’s JSON status. |
 
 The health request uses uncached responses. The proxy responds with `404` for unknown paths, `405` for unsupported writes, `502` when it cannot reach Go, and `504` on an upstream timeout. Add future browser operations explicitly to the versioned Route Handler.

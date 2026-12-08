@@ -14,24 +14,14 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="dark">
       <body className="flex flex-col bg-background font-sans text-body text-foreground">
-        <Header
-          brand={brand}
-          links={[
-            { label: "Featured", href: "/#featured" },
-            { label: "API health", href: "/#api-health" },
-          ]}
-        />
+        <Header brand={brand} />
         {children}
         <Footer
           brand={brand}
           groups={[
             {
-              label: "Marketplace",
-              links: [{ label: "Featured game", href: "/#featured" }],
-            },
-            {
               label: "Development",
-              links: [{ label: "API health", href: "/#api-health" }],
+              links: [{ label: "API health", href: "/health" }],
             },
           ]}
         />
