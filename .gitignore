@@ -14,3 +14,4 @@ __pycache__/
 !.env.example
 /.session-logs/
 .DS_Store
+/.cache/eneba-scraper/

@@ -39,6 +39,7 @@ The local database uses the digest-pinned PostgreSQL 18.7 image and disposable d
 
 ```sh
 make migrate
+make seed
 make migrations-check
 ```
 
@@ -47,6 +48,24 @@ make migrations-check
 `make db-reset` deletes all data in the selected Compose project's PostgreSQL volume. It stops the project's services, recreates the volume, and leaves PostgreSQL running with migrations applied. Start the apps again with `make up` or `make dev`. Stop any host app using the database before resetting it.
 
 When using your own `DATABASE_URL`, provision the three extensions on that database and apply migrations before starting the API.
+
+### Catalog snapshot
+
+`make seed` loads the committed versioned EUR catalog into migrated local PostgreSQL. It accepts a loopback address, localhost, or a Unix socket. Repeat seeding to apply data changes while retaining catalog IDs and existing inventory reservations. The snapshot contains synthetic products, and the seed adds synthetic seller offers and non-redeemable inventory. To use a different local file, run the Go command with `--snapshot PATH`.
+
+Regenerate the deterministic synthetic snapshot from the repository root.
+
+```sh
+proto run go -- -C apps/api run ./cmd/scraper --source synthetic
+```
+
+With documented Eneba permission covering collection, storage, and repository redistribution, run the HTML capture explicitly.
+
+```sh
+proto run go -- -C apps/api run ./cmd/scraper --source eneba --authorized-live
+```
+
+Pass a new ignored path with `--cache-dir` to start a fresh capture. Reuse the same directory to resume and keep the first request's timestamp. The scraper checks robots rules on every run, keeps normalized cache records and its checkpoint locally, and replaces the snapshot only after all quotas pass. After an access challenge, resolve site access before trying again. [Catalog snapshot ADR](adr/0010-local-catalog-snapshot.md)
 
 ```sh
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f infra/postgres/init.sql

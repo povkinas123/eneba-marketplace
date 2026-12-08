@@ -1,0 +1,81 @@
+package snapshot
+
+import "fmt"
+
+const ProductsPerCategory = 80
+
+type Category struct {
+	Slug     string
+	Listing  string
+	Platform string
+	Title    string
+}
+
+func Categories() []Category {
+	return []Category{
+		{Slug: "steam", Listing: "/store/steam-games", Platform: "Steam", Title: "Steam games"},
+		{Slug: "playstation", Listing: "/store/psn-games", Platform: "PlayStation", Title: "PlayStation games"},
+		{Slug: "xbox", Listing: "/store/xbox-games", Platform: "Xbox", Title: "Xbox games"},
+		{Slug: "nintendo", Listing: "/store/nintendo-games", Platform: "Nintendo", Title: "Nintendo games"},
+		{Slug: "gift-cards", Listing: "/store/gaming-gift-cards", Title: "Gift cards"},
+	}
+}
+
+func NewSynthetic() Snapshot {
+	value := Snapshot{
+		Version: Version, Source: Synthetic, Currency: Currency,
+		Sellers: []Seller{{Slug: "demo-store", Name: "Demo Store"}},
+		Banners: DemoBanners(),
+	}
+	titles := []string{
+		"Orbit Workshop", "Mosslight Harbor", "Anvil Moon", "Paper Caravan", "Quiet Current",
+		"Cinder Observatory", "Cloud Orchard", "Amber Circuit", "Tin Comet", "Tidal Library",
+		"Lantern Foundry", "Bramble Signal", "Saltglass Station", "Last Kite", "Fern Assembly",
+		"Indigo Switchyard", "Sundial County", "Pebble Relay", "Copper Meadow", "Stillwater Atlas",
+	}
+	editions := []string{"Standard", "Deluxe", "Complete", "Collector"}
+	denominations := []int{5, 10, 15, 20, 25, 30, 40, 50, 60, 75}
+	regions := []Region{
+		{Code: "global", Name: "Global"},
+		{Code: "europe", Name: "Europe"},
+		{Code: "lithuania", Name: "Lithuania"},
+	}
+	for _, category := range Categories() {
+		block := HomeBlock{Slug: "demo-" + category.Slug, Title: category.Title}
+		for index := range ProductsPerCategory {
+			product := Product{
+				Slug: fmt.Sprintf("demo-%s-%02d", category.Slug, index+1),
+				Name: fmt.Sprintf("%s · %s", titles[index%len(titles)], editions[index/len(titles)]),
+				Kind: "game", Platform: category.Platform,
+				Regions: []Region{regions[index%len(regions)]},
+			}
+			price := int64(499 + index*53)
+			if category.Slug == "gift-cards" {
+				value := denominations[index%len(denominations)]
+				product.Kind, product.Platform = "gift_card", "Gift Card"
+				product.Name = fmt.Sprintf("%s Gift Card · €%d", titles[index/len(denominations)], value)
+				price = int64(value * 100)
+			}
+			offer := Offer{ProductSlug: product.Slug, SellerSlug: "demo-store", PriceCents: price}
+			if product.Kind == "game" && index%5 == 0 {
+				msrp := price * 2
+				discount := 50
+				offer.MSRPCents, offer.MSRPDiscountPercent = &msrp, &discount
+			}
+			value.Products = append(value.Products, product)
+			value.Offers = append(value.Offers, offer)
+			if index < 8 {
+				block.ProductSlugs = append(block.ProductSlugs, product.Slug)
+			}
+		}
+		value.HomeBlocks = append(value.HomeBlocks, block)
+	}
+	return value
+}
+
+func DemoBanners() []Banner {
+	return []Banner{
+		{Slug: "demo-featured-catalog", Title: "Explore the catalog", ImageURL: "/seed/banners/catalog.png", Href: "/"},
+		{Slug: "demo-featured-gift-cards", Title: "Find a gift card", ImageURL: "/seed/banners/gift-cards.png", Href: "/"},
+	}
+}
