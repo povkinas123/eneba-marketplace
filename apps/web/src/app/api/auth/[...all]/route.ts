@@ -3,6 +3,7 @@ import {
   revokeAccountSession,
 } from "@/lib/auth/account-sessions";
 import { authOrigin, githubCredentials } from "@/lib/auth/config";
+import { isDemoAuthWithoutEmail } from "@/lib/auth/demo";
 import { parseDisplayName } from "@/lib/auth/profile-name";
 import { getAuth, getAuthSession } from "@/lib/auth/server";
 import { isCatalogPreview } from "@/lib/deployment";
@@ -24,6 +25,12 @@ const writeRoutes = new Set([
   "/sign-out",
   "/sign-up/email",
   "/update-user",
+]);
+const emailRoutes = new Set([
+  "/verify-email",
+  "/request-password-reset",
+  "/reset-password",
+  "/send-verification-email",
 ]);
 
 function headersWithoutSecrets(response?: Response) {
@@ -119,15 +126,20 @@ async function handle(request: Request) {
     });
 
   const path = new URL(request.url).pathname.slice(authPath.length);
+  const isResetLink = /^\/reset-password\/[^/]+$/u.test(path);
+  const demoWithoutEmail = isDemoAuthWithoutEmail();
   const githubEnabled = githubCredentials() !== null;
   const allowed =
     request.method === "GET"
       ? readRoutes.has(path) ||
-        /^\/reset-password\/[^/]+$/u.test(path) ||
+        isResetLink ||
         (githubEnabled && path === "/callback/github")
       : writeRoutes.has(path) || (githubEnabled && path === "/sign-in/social");
 
-  if (!allowed) {
+  if (
+    !allowed ||
+    (demoWithoutEmail && (emailRoutes.has(path) || isResetLink))
+  ) {
     return new Response(null, {
       status: 404,
       headers: headersWithoutSecrets(),
@@ -182,6 +194,14 @@ async function handle(request: Request) {
       if (isRecord(data)) {
         delete data.token;
         if (isRecord(data.session)) delete data.session.token;
+        if (
+          demoWithoutEmail &&
+          path === "/sign-in/email" &&
+          isRecord(data.user)
+        ) {
+          // Better Auth serializes the user loaded before the session hook.
+          data.user.emailVerified = true;
+        }
       }
 
       headers.delete("Content-Length");

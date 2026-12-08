@@ -191,11 +191,17 @@ Sign-out and reset revoke the relevant database sessions. A Go JWT minted before
 
 - **CSRF.** Browser mutations use origin checks and host-only, HttpOnly, SameSite=Lax cookies with Secure on HTTPS. GitHub sign-in validates OAuth state and PKCE. The internal email POST authenticates the raw request with a separate HMAC key.
 - **Token leakage.** JWTs travel only between Next.js and Go. Auth and protected API responses bypass shared caches, and link landing pages suppress the referrer. Access logs and test artifacts omit credentials and link query strings. Go obtains public keys from its configured JWKS URL.
-- **Account enumeration.** Valid signup and reset submissions return the same success response for known and unknown addresses. Database-backed limits throttle auth forms, while email delivery runs after the response. Ingress must replace any configured client IP header before forwarding traffic.
+- **Account enumeration.** Valid signup and enabled reset submissions return the same success response for known and unknown addresses. Database-backed limits throttle auth forms. When configured, email delivery runs after the response. Ingress must replace any configured client IP header before forwarding traffic.
+
+### Demo authentication without email
+
+The separate sandbox deployment can opt into `DEMO_AUTH_WITHOUT_EMAIL=true` in the frontend's Vercel Production environment. In this mode, Better Auth sets the verified flag when a password account signs up or an existing password account signs in successfully. The flag admits the shopper to their account and checkout. It carries no proof of mailbox ownership. Optional GitHub sign-in and the account-linking policy stay independent of this mode. [Demo authentication ADR](adr/0022-sandbox-password-auth.md)
 
 ## Transactional email
 
-Better Auth schedules the verification and reset templates in Next.js. The internal order-delivered route verifies HMAC and timestamp, renders the order template, and returns delivery acceptance or failure to its Go caller. Mailpit captures local SMTP delivery. Resend uses the order event key to deduplicate retries during its 24-hour window. The five-minute signature window limits replay. Mailpit can capture repeated deliveries within that window. [Email ADR](adr/0017-transactional-email.md)
+With email enabled, Better Auth schedules the verification and reset templates in Next.js. The internal order-delivered route verifies HMAC and timestamp, renders the order template, and returns delivery acceptance or failure to its Go caller. Mailpit captures local SMTP delivery. Resend uses the order event key to deduplicate retries during its 24-hour window. The five-minute signature window limits replay. Mailpit can capture repeated deliveries within that window.
+
+Demo authentication disables verification and reset mail and closes the storefront's internal order email route. The sandbox API leaves email dispatch unconfigured. Payment settlement and on-site key reveal continue through the existing checkout and order paths. [Email ADR](adr/0017-transactional-email.md) · [Sandbox settings](deployment.md#demo-authentication-without-email)
 
 ## Account and orders
 

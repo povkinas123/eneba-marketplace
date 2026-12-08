@@ -31,12 +31,14 @@ export function AuthForm({
   mode,
   returnTo = "/account",
   githubEnabled = false,
+  demoAuthWithoutEmail = false,
   minimumPasswordLength,
   token,
 }: {
   mode: Mode;
   returnTo?: string;
   githubEnabled?: boolean;
+  demoAuthWithoutEmail?: boolean;
   minimumPasswordLength: number;
   token?: string;
 }) {
@@ -65,7 +67,7 @@ export function AuthForm({
           return;
         }
 
-        if (error.code === "EMAIL_NOT_VERIFIED") {
+        if (!demoAuthWithoutEmail && error.code === "EMAIL_NOT_VERIFIED") {
           setError(
             "Verify your email before signing in. Check your inbox for a verification link.",
           );
@@ -77,12 +79,13 @@ export function AuthForm({
           );
         }
       } else if (mode === "sign-up") {
-        const callback = signInPath + "&verified=1";
         const { error } = await authClient.signUp.email({
           name: readValue(form, "name"),
           email,
           password,
-          callbackURL: callback,
+          callbackURL: demoAuthWithoutEmail
+            ? undefined
+            : signInPath + "&verified=1",
         });
 
         if (error) {
@@ -93,7 +96,9 @@ export function AuthForm({
           );
         } else {
           setMessage(
-            "If registration can proceed for that address, you’ll receive a verification link.",
+            demoAuthWithoutEmail
+              ? "You can now sign in with your email and password."
+              : "If registration can proceed for that address, you’ll receive a verification link.",
           );
         }
       } else if (mode === "forgot-password") {
@@ -269,12 +274,16 @@ export function AuthForm({
       </form>
       {mode === "sign-in" ? (
         <div className="flex flex-wrap gap-4 text-label">
-          <Link href="/forgot-password" className={linkClass}>
-            Forgot password?
-          </Link>
-          <Link href={verificationPath} className={linkClass}>
-            Resend verification email
-          </Link>
+          {!demoAuthWithoutEmail && (
+            <>
+              <Link href="/forgot-password" className={linkClass}>
+                Forgot password?
+              </Link>
+              <Link href={verificationPath} className={linkClass}>
+                Resend verification email
+              </Link>
+            </>
+          )}
           <Link
             href={authPath("/sign-up", safeReturnTo(returnTo))}
             className={linkClass}

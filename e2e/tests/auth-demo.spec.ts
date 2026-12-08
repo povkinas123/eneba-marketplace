@@ -21,7 +21,7 @@ test("lets new and existing password accounts sign in without email", async ({
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(
-    page.getByText("Account created. You can now sign in."),
+    page.getByText("You can now sign in with your email and password."),
   ).toBeVisible();
 
   const verificationStatus = () =>
@@ -39,12 +39,16 @@ test("lets new and existing password accounts sign in without email", async ({
   );
   await page.getByRole("link", { name: "Back to sign in" }).click();
   await expect(
+    page.getByRole("heading", { name: "Sign in", exact: true }),
+  ).toBeVisible();
+  await expect(
     page.getByRole("link", { name: /forgot password/i }),
   ).toHaveCount(0);
-  await submitSignIn(page, email, `Wrong-${randomUUID()}`);
-  await expect(
-    page.getByText("Check your email address and password, then try again."),
-  ).toBeVisible();
+  const wrongPassword = await page.request.post("/api/auth/sign-in/email", {
+    headers: { origin: new URL(page.url()).origin },
+    data: { email, password: `Wrong-${randomUUID()}` },
+  });
+  expect(wrongPassword.status()).toBe(401);
   expect(verificationStatus()).toBe("f");
 
   await submitSignIn(page, email, password);

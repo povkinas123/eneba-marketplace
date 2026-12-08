@@ -8,6 +8,7 @@ import { sendOrderDelivered } from "@/lib/email/sender";
 
 import { POST } from "./route";
 
+vi.mock("server-only", () => ({}));
 vi.mock("@/lib/email/sender", () => ({ sendOrderDelivered: vi.fn() }));
 
 const secret = "local-test-signing-secret-for-email-only";
@@ -42,6 +43,7 @@ function signedRequest(
 
 describe("internal email route", () => {
   beforeEach(() => {
+    vi.stubEnv("DEMO_AUTH_WITHOUT_EMAIL", undefined);
     vi.stubEnv("EMAIL_HMAC_SECRET", secret);
     vi.mocked(sendOrderDelivered).mockReset();
   });
@@ -53,6 +55,16 @@ describe("internal email route", () => {
     expect(response.status).toBe(204);
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(sendOrderDelivered).toHaveBeenCalledExactlyOnceWith(email, orderId);
+  });
+
+  it("does not send an order email in demo mode even with a valid signature", async () => {
+    vi.stubEnv("DEMO_AUTH_WITHOUT_EMAIL", "true");
+    vi.stubEnv("VERCEL_ENV", "production");
+
+    const response = await POST(signedRequest(payload));
+    expect(response.status).toBe(404);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(sendOrderDelivered).not.toHaveBeenCalled();
   });
 
   it("rejects stale signatures and modified bodies", async () => {
