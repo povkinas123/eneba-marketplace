@@ -92,12 +92,12 @@ test("dragging previews facet counts before committing a server render", async (
   await page.getByRole("button", { name: "Price", exact: true }).click();
   const initialUrl = page.url();
   const initialProducts = await productIds(page);
+  const maximumThumb = page.locator('[data-range-thumb="maximum"]:visible');
+  await maximumThumb.scrollIntoViewIfNeeded();
   const minimum = await page
     .locator('[data-range-thumb="minimum"]:visible')
     .boundingBox();
-  const maximum = await page
-    .locator('[data-range-thumb="maximum"]:visible')
-    .boundingBox();
+  const maximum = await maximumThumb.boundingBox();
   if (!minimum || !maximum) throw new Error("Missing price range thumbs");
 
   const previews: Response[] = [];
