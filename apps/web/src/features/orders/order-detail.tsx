@@ -1,6 +1,6 @@
 import { Price } from "@repo/components/price";
 import Link from "next/link";
-import { formatDateTime } from "@/lib/format-date-time";
+import { LocalDateTime } from "@/lib/local-date-time";
 import { KeyReveal } from "./key-reveal";
 import type { Order } from "./purchases";
 import {
@@ -27,9 +27,7 @@ export function OrderDetail({ order }: { order: Order }) {
           <div className="grid gap-1">
             <dt className="text-caption text-muted">Placed on</dt>
             <dd>
-              <time dateTime={order.created_at}>
-                {formatDateTime(order.created_at)}
-              </time>
+              <LocalDateTime dateTime={order.created_at} />
             </dd>
           </div>
           <div className="grid gap-1">

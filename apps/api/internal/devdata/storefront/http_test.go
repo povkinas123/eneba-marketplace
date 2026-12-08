@@ -97,8 +97,14 @@ func TestCaptureRespectsRobotsForNextListing(t *testing.T) {
 }
 
 func TestCapturePausesAfterRateLimitAndPreservesOutput(t *testing.T) {
+	previousLocal := time.Local
+	local := time.FixedZone("test local", 2*60*60)
+	time.Local = local
+	t.Cleanup(func() { time.Local = previousLocal })
+
 	listing := snapshot.Categories()[0].Listing
 	retryAt := time.Now().UTC().Truncate(time.Second).Add(2 * time.Minute)
+	retryDisplay := retryAt.In(local).Format(time.RFC3339)
 	base, requests := testOrigin(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/robots.txt":
@@ -119,8 +125,8 @@ func TestCapturePausesAfterRateLimitAndPreservesOutput(t *testing.T) {
 	cacheDir := t.TempDir()
 	budget := limits{products: 1, listings: 1}
 	err := capture(t.Context(), base, path, cacheDir, 0, budget)
-	if err == nil || !strings.Contains(err.Error(), "HTTP 429") {
-		t.Fatalf("capture returned %v, want HTTP 429", err)
+	if err == nil || !strings.Contains(err.Error(), "HTTP 429; resume after "+retryDisplay) {
+		t.Fatalf("capture returned %v, want HTTP 429 with local retry time %s", err, retryDisplay)
 	}
 	checkpointPath := filepath.Join(cacheDir, "checkpoint.json")
 	checkpointBytes, err := os.ReadFile(checkpointPath)
@@ -135,8 +141,8 @@ func TestCapturePausesAfterRateLimitAndPreservesOutput(t *testing.T) {
 		t.Errorf("checkpoint %+v did not preserve the run and its retry deadline %s", saved, retryAt)
 	}
 	err = capture(t.Context(), base, path, cacheDir, 0, budget)
-	if err == nil || !strings.Contains(err.Error(), "storefront paused this capture until") {
-		t.Fatalf("immediate retry returned %v, want paused checkpoint", err)
+	if err == nil || !strings.Contains(err.Error(), "storefront paused this capture until "+retryDisplay) {
+		t.Fatalf("immediate retry returned %v, want paused checkpoint with local retry time %s", err, retryDisplay)
 	}
 	currentCheckpoint, err := os.ReadFile(checkpointPath)
 	if err != nil || !bytes.Equal(currentCheckpoint, checkpointBytes) {

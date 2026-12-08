@@ -166,7 +166,7 @@ func (f *fetcher) pause(target *url.URL, status int, retry time.Time) error {
 		if err := f.cache.pauseUntil(retry); err != nil {
 			return fmt.Errorf("%s returned HTTP %d and the retry deadline could not be saved: %w", target.RequestURI(), status, err)
 		}
-		return fmt.Errorf("%s returned HTTP %d; resume after %s", target.RequestURI(), status, retry.UTC().Format(time.RFC3339))
+		return fmt.Errorf("%s returned HTTP %d; resume after %s", target.RequestURI(), status, retry.Local().Format(time.RFC3339))
 	}
 	return fmt.Errorf("%s returned HTTP %d or an access challenge", target.RequestURI(), status)
 }

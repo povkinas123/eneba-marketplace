@@ -11,6 +11,7 @@ type ShelfProduct =
 
 const shelfLayout =
   "grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4";
+// Release dates are calendar days. Parsing YYYY-MM-DD anchors them at UTC midnight.
 const releaseDateFormatter = new Intl.DateTimeFormat("en-US", {
   dateStyle: "medium",
   timeZone: "UTC",
