@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 const typo = "orbit workshp standard";
 const title = "Orbit Workshop · Standard";
 const suggestionsPath = "/api/v1/search/suggest";
-const selectedProductPath = "/product/demo-nintendo-01";
+const selectedProductPath = "/p/demo-nintendo-01";
 
 function searchInput(page: Page) {
   return page
@@ -39,8 +39,8 @@ test("a header typo suggests the correct product and opens it by keyboard", asyn
   await expect(
     page.getByRole("heading", { name: title, level: 1 }),
   ).toBeVisible();
-  await expect(page.getByRole("article")).toContainText("Nintendo · Global");
-  await expect(page.getByRole("article")).toContainText("€4.99");
+  await expect(page.getByRole("main")).toContainText("Nintendo");
+  await expect(page.getByRole("main")).toContainText("€4.99");
   await expect(searchInput(page)).toBeVisible();
 });
 
@@ -52,7 +52,7 @@ test("clicking a partial-title suggestion opens its product", async ({
   const top = page.getByRole("option").first();
   await expect(top).toContainText("Bramble Signal · Standard");
   await top.click();
-  await expect(page).toHaveURL(/\/product\/demo-nintendo-12$/);
+  await expect(page).toHaveURL(/\/p\/demo-nintendo-12$/);
   await expect(
     page.getByRole("heading", { name: "Bramble Signal · Standard", level: 1 }),
   ).toBeVisible();
@@ -94,7 +94,7 @@ test("plain Enter opens full search and a correction keeps active filters", asyn
   await expect(steam).toBeChecked();
   await expect(page.getByText("Did you mean", { exact: false })).toHaveCount(0);
   expect((await request.get("/api/v1/search?q=orbit")).status()).toBe(404);
-  expect((await request.get("/product/no-such-product")).status()).toBe(404);
+  expect((await request.get("/p/no-such-product")).status()).toBe(404);
 });
 
 test("a new keystroke cancels an outstanding suggestion request", async ({

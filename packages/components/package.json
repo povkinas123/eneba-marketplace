@@ -24,6 +24,7 @@
     "./pagination": "./src/pagination.tsx",
     "./price": "./src/price.tsx",
     "./product-card": "./src/product-card.tsx",
+    "./product-gallery": "./src/product-gallery.tsx",
     "./range-slider": "./src/range-slider.tsx",
     "./select": "./src/select.tsx",
     "./skeleton": "./src/skeleton.tsx",
