@@ -2,6 +2,7 @@ import { Footer } from "@repo/components/footer";
 import { Header } from "@repo/components/header";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { SearchInput } from "@/features/search/search-input";
 import "./globals.css";
 
 const brand = { label: "Eneba Marketplace", href: "/" };
@@ -14,7 +15,11 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" data-theme="dark">
       <body className="flex flex-col bg-background font-sans text-body text-foreground">
-        <Header brand={brand} links={[{ label: "Store", href: "/store" }]} />
+        <Header
+          brand={brand}
+          links={[{ label: "Store", href: "/store" }]}
+          search={<SearchInput />}
+        />
         {children}
         <Footer
           brand={brand}

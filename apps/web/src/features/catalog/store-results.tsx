@@ -5,6 +5,7 @@ import {
   catalogHref,
   clearCatalogFilters,
   maxPage,
+  searchCatalogHref,
   type CatalogState,
 } from "./catalog-state";
 import type { CatalogProductPage } from "./catalog-types";
@@ -17,14 +18,19 @@ const linkClasses =
 export function StoreResults({
   page,
   state,
+  searchQuery,
 }: {
   page: CatalogProductPage;
   state: CatalogState;
+  searchQuery?: string;
 }) {
   const { products, total } = page;
   const last = Math.min(maxPage, Math.ceil(total / page.page_size));
-  const pageHref = (number: number) =>
-    catalogHref("/store", { ...state, page: number });
+  const listingHref = (next: CatalogState) =>
+    searchQuery === undefined
+      ? catalogHref("/store", next)
+      : searchCatalogHref("/search", { ...next, q: searchQuery });
+  const pageHref = (number: number) => listingHref({ ...state, page: number });
 
   return (
     <section aria-labelledby="store-results-heading" className="grid gap-4">
@@ -41,6 +47,7 @@ export function StoreResults({
             >
               <ProductCard
                 title={product.name}
+                href={`/product/${encodeURIComponent(product.slug)}`}
                 platform={product.platform}
                 region={product.region}
                 image={
@@ -79,7 +86,7 @@ export function StoreResults({
             <>
               <p className="text-body text-muted">Try widening your filters.</p>
               <a
-                href={catalogHref("/store", {
+                href={listingHref({
                   ...state,
                   ...clearCatalogFilters,
                   page: 1,

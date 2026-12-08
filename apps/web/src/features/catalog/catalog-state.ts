@@ -3,6 +3,7 @@ import {
   createParser,
   createSerializer,
   parseAsNativeArrayOf,
+  parseAsString,
   parseAsStringLiteral,
   type inferParserType,
 } from "nuqs/server";
@@ -18,6 +19,7 @@ export const facetLabels: Record<CatalogFacet, string> = {
 };
 
 const sortValues = ["name_asc", "price_asc", "price_desc", "newest"] as const;
+const catalogSort = parseAsStringLiteral([...sortValues, "relevance"] as const);
 
 export const sortOptions = [
   { value: "name_asc", label: "Name A–Z" },
@@ -28,6 +30,11 @@ export const sortOptions = [
   value: (typeof sortValues)[number];
   label: string;
 }[];
+
+export const searchSortOptions = [
+  { value: "relevance", label: "Relevance" },
+  ...sortOptions,
+] as const;
 
 export const maxFacetValues = 20;
 export const maxPage = 1_000_000;
@@ -79,9 +86,15 @@ const filterParsers = {
 
 export const catalogParsers = {
   ...filterParsers,
-  sort: parseAsStringLiteral(sortValues).withDefault("name_asc"),
+  sort: catalogSort.withDefault("name_asc"),
   page: boundedInteger(1, maxPage).withDefault(1),
   page_size: boundedInteger(1, 100).withDefault(24),
+};
+
+export const searchCatalogParsers = {
+  ...catalogParsers,
+  q: parseAsString,
+  sort: catalogSort.withDefault("relevance"),
 };
 
 export type CatalogState = inferParserType<typeof catalogParsers>;
@@ -93,9 +106,12 @@ export type PriceBounds = Pick<
 export type PriceRange = [number, number];
 
 export const readCatalogState = createLoader(catalogParsers);
-export const readCatalogFilters = createLoader(filterParsers);
-export const serializeCatalogFilters = createSerializer(filterParsers);
+export const readSearchCatalogState = createLoader(searchCatalogParsers);
+const previewParsers = { ...filterParsers, q: parseAsString };
+export const readCatalogFilters = createLoader(previewParsers);
+export const serializeCatalogFilters = createSerializer(previewParsers);
 export const catalogHref = createSerializer(catalogParsers);
+export const searchCatalogHref = createSerializer(searchCatalogParsers);
 
 export const clearCatalogFilters: CatalogFilters = {
   platform: [],
@@ -110,11 +126,15 @@ function normalizeFacet<T extends string>(values: T[]) {
   return [...new Set(values)].sort().slice(0, maxFacetValues);
 }
 
-export function normalizeCatalogState(state: CatalogState): CatalogState {
+export function normalizeCatalogState(
+  state: CatalogState,
+  searching = false,
+): CatalogState {
   const { min_price_cents: min, max_price_cents: max } = state;
   const validPrice = min === null || max === null || min <= max;
   return {
     ...state,
+    sort: !searching && state.sort === "relevance" ? "name_asc" : state.sort,
     platform: normalizeFacet(state.platform),
     region: normalizeFacet(state.region),
     genre: normalizeFacet(state.genre),

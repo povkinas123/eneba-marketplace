@@ -86,7 +86,7 @@ Run `make test-integration` with Docker running for the Go container suite, incl
 
 Rerun `make seed` after migrating a previously seeded development database to fill catalog type, region, and genre memberships. The migration keeps existing product IDs and listing fields.
 
-Seed the migrated database with `make seed` and run `ANALYZE` on `catalog.products`, `catalog.offers`, `catalog.keys`, and the two membership tables. Prepare the statements in the generated catalog `store.sql.go`. Use `EXPLAIN (ANALYZE, BUFFERS) EXECUTE` with `plan_cache_mode` set locally to `force_custom_plan` and then `force_generic_plan`. The listing parameters in order are platform, type, region, genre, minimum cents, maximum cents, sort, offset, and limit. The facets statement takes the first six.
+Seed the migrated database with `make seed` and run `ANALYZE` on `catalog.products`, `catalog.offers`, `catalog.keys`, and the two membership tables. Prepare the statements in the generated catalog `store.sql.go`. Use `EXPLAIN (ANALYZE, BUFFERS) EXECUTE` with `plan_cache_mode` set locally to `force_custom_plan` and then `force_generic_plan`. The listing parameters in order are platform, type, region, genre, minimum cents, maximum cents, sort, offset, limit, and nullable search text. The facets statement takes nullable search text followed by the six filters.
 
 The measurements below are from PostgreSQL 18.7 on the 400-product seed and a rollback-only fixture with 20,000 additional games, two stocked offers per game, and 99% of added games on Steam. About 1.4% of added games were in Europe and 9% had the Adventure genre. The page size was 24. Price probes are the total loops on the active-offer index node.
 
@@ -103,6 +103,37 @@ The larger custom Name A to Z plan hit 185 buffers versus 143,125 for the generi
 
 The facets query still performs one price probe per active product because exact self-excluding counts need broader candidates. On this run it took roughly 1 ms on the seed and 0.3 seconds on the larger fixture. The store throttles draft requests and cancels superseded requests. The measurement distinguishes exact facet work from fetching a limited sorted page.
 
+### Search query plans
+
+The listing parameters in the generated catalog `store.sql.go` append nullable search text at position 10. The facets query takes nullable search text first, followed by platform, type, region, genre, minimum cents, and maximum cents. A null search term selects the store's unscoped catalog.
+
+`catalog.normalize_search_text` lowercases titles, aliases, and queries, replaces runs of punctuation and whitespace with spaces, and trims the result. PostgreSQL maintains the generated `search_text` when `name` or `search_aliases` changes. Type and offer metadata continue to determine how the product appears in the listing. Only integration fixtures provide the commercial example titles and aliases. [Ranking matrix](../apps/api/integration/search_test.go)
+
+The ranking function receives a normalized query and document. It computes this score.
+
+```sql
+0.50 * (document ILIKE term || '%')::integer
++ 0.40 * word_similarity(term, document)
++ 0.10 * ts_rank(
+    to_tsvector('simple', document),
+    plainto_tsquery('simple', term),
+    32
+)
+```
+
+Search transactions set `pg_trgm.word_similarity_threshold` to `0.40` locally before retrieving candidates. Two-character queries use prefix matching. Longer queries also admit the GIN-backed word-similarity operator. Ranking breaks ties by slug. A correction requires a best raw similarity of at least `0.60` and no prefix or full-text hit in the unfiltered candidates.
+
+To inspect the plans, prepare the generated `SuggestProducts` and `ListStoreProducts` statements. Run `EXPLAIN (ANALYZE, BUFFERS)` in a transaction with the word similarity threshold and custom plan mode set locally. Suggestion parameters are limit and term. Use `NULL` for the listing search term when measuring the store. Run `ANALYZE` before measuring.
+
+| Request | 400 seeded products | 20,400 products |
+| --- | --- | --- |
+| Suggestions for `orbit workshp standard` | Sequential scan, 6 rows, 11 buffer hits | Bitmap OR on the trigram index, 6 rows, 100 buffer hits |
+| Suggestions for `or` | Sequential scan, 6 rows, 8 buffer hits | Trigram bitmap index scan, 6 rows, 13 buffer hits |
+| Results for `orbit workshp standard` | Sequential candidate scan, 34 price probes, 146 buffer hits | Sequential candidate scan, 34 price probes, 520 buffer hits |
+| First unfiltered store page, Name A to Z | Active name index, 24 price probes | Active name index, 24 price probes |
+
+The larger measurement added 20,000 benchmark products with an active stocked offer each in a transaction that was rolled back. The tested full results query on that fixture took about 58 ms before the separate facet calculation. The selective suggestion took about 0.5 ms. PostgreSQL selected the access paths.
+
 ### Homepage and store smoke tests
 
 Run Chromium against a freshly migrated, seeded Compose stack dedicated to testing. For a second stack, use the same `COMPOSE_PROJECT_NAME`, `POSTGRES_PORT`, and `WEB_PORT` when starting it, seeding it, and running tests. Set `PLAYWRIGHT_BASE_URL` to its web origin.
@@ -114,7 +145,7 @@ make seed
 make smoke
 ```
 
-The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Axe checks desktop and mobile layouts, including the open filter drawer. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
+The homepage test reads the database layout, commits a reorder and disable, and verifies the new page order on reload. It restores the edited rows when it finishes. Store tests verify that filters, sort, and page survive reload and that dragging a price thumb previews facet counts before committing a new page. Search tests cover the header typo-to-product flow, cancellation, and filtered corrections. Axe checks desktop and mobile layouts, including the open filter drawer and suggestions. The browser suite also verifies the server status and same-origin proxy on `/health`. [Test strategy ADR](adr/0005-layered-tests.md)
 
 ### Feature boundaries and generated files
 

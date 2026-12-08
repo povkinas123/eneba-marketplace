@@ -14,6 +14,8 @@ import {
   priceBounds,
   priceDomain,
   priceThumbs,
+  searchCatalogParsers,
+  searchSortOptions,
   serializeCatalogFilters,
   sortOptions,
   type CatalogFacet,
@@ -29,17 +31,24 @@ import { useFacetCounts } from "./use-facet-counts";
 export function StoreControls({
   facets,
   children,
+  searchQuery,
 }: {
   facets: CatalogFacets;
   children: ReactNode;
+  searchQuery?: string;
 }) {
+  const searching = searchQuery !== undefined;
+  const sortingOptions = searching ? searchSortOptions : sortOptions;
   const [pending, startTransition] = useTransition();
-  const [query, setQuery] = useQueryStates(catalogParsers, {
-    shallow: false,
-    history: "push",
-    startTransition,
-  });
-  const state = normalizeCatalogState(query);
+  const [query, setQuery] = useQueryStates(
+    searching ? searchCatalogParsers : catalogParsers,
+    {
+      shallow: false,
+      history: "push",
+      startTransition,
+    },
+  );
+  const state = normalizeCatalogState(query, searching);
 
   const [mobileOpen, setMobileOpen] = useState(false);
   useEffect(() => {
@@ -53,7 +62,7 @@ export function StoreControls({
     };
   }, []);
 
-  const scope = serializeCatalogFilters(state);
+  const scope = serializeCatalogFilters({ ...state, q: searchQuery ?? null });
   const [draft, setDraft] = useState<{
     scope: string;
     range: PriceRange;
@@ -164,10 +173,10 @@ export function StoreControls({
           <div className="ml-auto w-45 max-w-full">
             <Select
               label="Sort by"
-              options={sortOptions}
+              options={sortingOptions}
               value={state.sort}
               onValueChange={(value) => {
-                const sort = sortOptions.find(
+                const sort = sortingOptions.find(
                   (option) => option.value === value,
                 );
                 if (sort) commit({ sort: sort.value });

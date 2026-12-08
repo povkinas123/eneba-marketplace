@@ -57,11 +57,15 @@ export function useFacetCounts(scope: string, draft: DraftFacetCounts | null) {
     if (!request) return;
     const controller = new AbortController();
     const activeSample = request;
-    const query = catalogFilterQuery({
-      ...readCatalogFilters(activeSample.scope),
-      min_price_cents: activeSample.min_price_cents,
-      max_price_cents: activeSample.max_price_cents,
-    });
+    const filters = readCatalogFilters(activeSample.scope);
+    const query = {
+      ...catalogFilterQuery({
+        ...filters,
+        min_price_cents: activeSample.min_price_cents,
+        max_price_cents: activeSample.max_price_cents,
+      }),
+      q: filters.q ?? undefined,
+    };
     void (async () => {
       let facets: CatalogFacets | undefined;
       try {
