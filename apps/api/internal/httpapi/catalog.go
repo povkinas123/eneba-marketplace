@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -19,6 +18,7 @@ type catalogService interface {
 	FacetCounts(context.Context, catalog.Filters) (catalog.Facets, error)
 	FacetCountsForSearch(context.Context, catalog.Filters, string) (catalog.Facets, error)
 	GetActiveProductBySlug(context.Context, string) (catalog.Product, error)
+	GetActiveProductOffers(context.Context, string) ([]catalog.ProductOffer, error)
 }
 
 // A query value of zero is a price bound. Huma's parameter wrapper tracks
@@ -81,10 +81,6 @@ type catalogFacetsInput struct {
 	Query string `query:"q" doc:"Limit facet counts to products matching this search term"`
 }
 
-type catalogProductInput struct {
-	Slug string `path:"slug"`
-}
-
 type CatalogProduct struct {
 	Slug       string  `json:"slug"`
 	Name       string  `json:"name"`
@@ -130,10 +126,6 @@ type catalogProductsOutput struct {
 
 type catalogFacetsOutput struct {
 	Body CatalogFacets
-}
-
-type catalogProductOutput struct {
-	Body CatalogProduct
 }
 
 func (input CatalogFilterInput) filters() (catalog.Filters, error) {
@@ -215,26 +207,7 @@ func registerCatalog(api huma.API, service catalogService) {
 		return &catalogFacetsOutput{Body: catalogFacets(facets)}, nil
 	}, catalogOperation("getProductFacets", "Get catalog facet counts"))
 
-	huma.Get(api, "/v1/products/{slug}", func(ctx context.Context, input *catalogProductInput) (*catalogProductOutput, error) {
-		if service == nil {
-			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
-		}
-		product, err := service.GetActiveProductBySlug(ctx, input.Slug)
-		if errors.Is(err, catalog.ErrProductNotFound) {
-			return nil, huma.Error404NotFound("Product not found")
-		}
-		if err != nil {
-			slog.ErrorContext(ctx, "Get catalog product", "error", err)
-			return nil, huma.Error503ServiceUnavailable("Catalog data is unavailable")
-		}
-		return &catalogProductOutput{Body: catalogProduct(catalog.ProductListing{
-			Slug: product.Slug, Name: product.Name, Platform: product.Platform, Region: product.Region,
-			Type: product.Type, ImageURL: product.ImageURL, PriceCents: product.LowestPriceCents,
-		})}, nil
-	}, func(op *huma.Operation) {
-		catalogOperation("getProduct", "Get an active catalog product")(op)
-		op.Errors = append(op.Errors, http.StatusNotFound)
-	})
+	registerCatalogProductRoutes(api, service)
 }
 
 func catalogProductPage(page catalog.ProductPage, number, size int32) CatalogProductPage {

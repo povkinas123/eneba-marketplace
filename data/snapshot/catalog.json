@@ -1145,8 +1145,24 @@
           "name": "Adventure"
         }
       ],
-      "image_url": null,
-      "source_url": null
+      "image_url": "/seed/products/orbit-workshop/cover.webp",
+      "source_url": null,
+      "description": "Run a repair station above a distant world. Rebuild damaged ships, organize your tools, and keep the orbital workshop running as new jobs arrive.",
+      "gallery": [
+        {
+          "url": "/seed/products/orbit-workshop/cover.webp",
+          "alt": "An orbital workshop above a planet"
+        },
+        {
+          "url": "/seed/products/orbit-workshop/workshop.webp",
+          "alt": "A workbench and repair tools inside the space workshop"
+        }
+      ],
+      "activation_steps": [
+        "Open Nintendo eShop on your Nintendo Switch with the Nintendo Account you use to play.",
+        "Choose Enter Code and enter the download code supplied with your purchase.",
+        "Confirm the title and follow the prompts to download it."
+      ]
     },
     {
       "slug": "demo-nintendo-02",
@@ -7848,7 +7864,8 @@
   "sellers": [
     {
       "slug": "demo-store",
-      "name": "Demo Store"
+      "name": "Demo Store",
+      "rating_hundredths": 490
     }
   ],
   "offers": [

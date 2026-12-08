@@ -11,6 +11,7 @@ import (
 
 	"eneba.local/monorepo/apps/api/internal/devdata/seed"
 	"eneba.local/monorepo/apps/api/internal/devdata/snapshot"
+	"eneba.local/monorepo/apps/api/internal/features/catalog"
 	"eneba.local/monorepo/apps/api/internal/platform/db"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -33,6 +34,7 @@ func TestSeedIdempotency(t *testing.T) {
 	applySeed(t, ctx, pool, data)
 	assertSeedCounts(t, ctx, pool)
 	assertPrices(t, ctx, pool, []int64{800, 900, 1000, 1200})
+	assertSeededProductDetails(t, ctx, pool)
 	if _, err := pool.Exec(ctx, "UPDATE home.home_blocks SET active = false WHERE slug = 'deals'"); err != nil {
 		t.Fatalf("disable deals before reseeding: %v", err)
 	}
@@ -103,6 +105,118 @@ func TestSeedIdempotency(t *testing.T) {
 	if after := seededRows(t, ctx, pool); !reflect.DeepEqual(after, before) {
 		t.Fatal("failed seed changed persisted rows")
 	}
+
+	t.Run("compare offers", func(t *testing.T) {
+		assertSeededOfferComparison(t, ctx, pool)
+	})
+}
+
+func assertSeededProductDetails(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	store := catalog.NewStore(pool)
+	product, err := store.GetActiveProductBySlug(ctx, "demo-game")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if product.Description == nil || *product.Description != "Demo description" ||
+		!slices.Equal(product.Gallery, []catalog.ProductImage{
+			{URL: "/z-cover.webp", Alt: "Cover artwork"}, {URL: "/a-screenshot.webp", Alt: "A screenshot"},
+		}) ||
+		!slices.Equal(product.ActivationSteps, []string{"Redeem your key"}) ||
+		!slices.Equal(product.Regions, []catalog.ProductTag{{Code: "global", Label: "Global"}}) ||
+		!slices.Equal(product.Genres, []catalog.ProductTag{{Code: "action", Label: "Action"}}) {
+		t.Fatalf("seeded product details = %+v", product)
+	}
+}
+
+func assertSeededOfferComparison(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
+	t.Helper()
+	if _, err := pool.Exec(ctx, `
+		UPDATE catalog.keys SET status = 'available', reserved_by_checkout_id = NULL, reserved_until = NULL
+		WHERE reserved_by_checkout_id = (SELECT id FROM checkout.attempts WHERE idempotency_key = 'seed-test');
+
+		WITH buyer AS (
+			INSERT INTO account.profiles (display_name) VALUES ('Comparison Test Buyer') RETURNING id
+		), customer_cart AS (
+			INSERT INTO cart.carts (profile_id, status)
+			SELECT id, 'checked_out' FROM buyer
+			RETURNING id, profile_id
+		), attempts AS (
+			INSERT INTO checkout.attempts (cart_id, profile_id, idempotency_key, status)
+			SELECT customer_cart.id, customer_cart.profile_id, sale_state, 'completed'
+			FROM customer_cart CROSS JOIN (VALUES ('placed'), ('fulfilled'), ('cancelled')) AS fixture(sale_state)
+			RETURNING id, idempotency_key
+		), sales AS (
+			INSERT INTO orders.orders (checkout_attempt_id, status, total_cents)
+			SELECT attempts.id, attempts.idempotency_key, fixture.quantity * offer.price_cents
+			FROM attempts
+			JOIN (VALUES ('placed', 'demo-game', 2), ('fulfilled', 'demo-card', 3), ('cancelled', 'demo-game', 7))
+			AS fixture(sale_state, product_slug, quantity) ON fixture.sale_state = attempts.idempotency_key
+			JOIN catalog.products AS product ON product.slug = fixture.product_slug
+			JOIN catalog.offers AS offer ON offer.product_id = product.id
+			JOIN catalog.sellers AS seller ON seller.id = offer.seller_id AND seller.slug = 'demo-extra-a'
+			RETURNING id, status
+		)
+		INSERT INTO orders.items (order_id, offer_id, product_name, seller_name, quantity, unit_price_cents)
+		SELECT sales.id, offer.id, product.name, seller.name, fixture.quantity, offer.price_cents
+		FROM sales
+		JOIN (VALUES ('placed', 'demo-game', 2), ('fulfilled', 'demo-card', 3), ('cancelled', 'demo-game', 7))
+		AS fixture(sale_state, product_slug, quantity) ON fixture.sale_state = sales.status
+		JOIN catalog.products AS product ON product.slug = fixture.product_slug
+		JOIN catalog.offers AS offer ON offer.product_id = product.id
+		JOIN catalog.sellers AS seller ON seller.id = offer.seller_id AND seller.slug = 'demo-extra-a';
+
+		UPDATE catalog.keys
+		SET status = 'sold', order_item_id = item.id
+		FROM orders.items AS item JOIN orders.orders AS sale ON sale.id = item.order_id
+		WHERE sale.status = 'placed' AND catalog.keys.id = (
+			SELECT id FROM catalog.keys WHERE offer_id = item.offer_id ORDER BY id LIMIT 1
+		);
+		UPDATE catalog.keys
+		SET status = 'reserved', reserved_by_checkout_id = sale.checkout_attempt_id, reserved_until = now() - interval '1 minute'
+		FROM orders.items AS item JOIN orders.orders AS sale ON sale.id = item.order_id
+		WHERE sale.status = 'placed' AND catalog.keys.id = (
+			SELECT id FROM catalog.keys WHERE offer_id = item.offer_id AND status = 'available' ORDER BY id LIMIT 1
+		);
+		UPDATE catalog.keys
+		SET status = 'reserved', reserved_by_checkout_id = (
+			SELECT id FROM checkout.attempts WHERE idempotency_key = 'seed-test'
+		), reserved_until = now() + interval '1 hour'
+		WHERE offer_id = (
+			SELECT offer.id FROM catalog.offers AS offer
+			JOIN catalog.products AS product ON product.id = offer.product_id AND product.slug = 'demo-game'
+			JOIN catalog.sellers AS seller ON seller.id = offer.seller_id AND seller.slug = 'fixture-seller-one'
+		);
+		UPDATE catalog.offers AS offer SET active = false FROM catalog.products AS product, catalog.sellers AS seller
+		WHERE offer.product_id = product.id AND offer.seller_id = seller.id
+		  AND ((product.slug = 'demo-game' AND seller.slug = 'demo-extra-b')
+		       OR (product.slug = 'demo-card' AND seller.slug = 'demo-extra-a'));
+		UPDATE catalog.offers AS offer SET price_cents = 800 FROM catalog.sellers AS seller
+		WHERE offer.seller_id = seller.id AND seller.slug = 'fixture-seller-two';
+	`); err != nil {
+		t.Fatalf("insert sales and stock fixtures: %v", err)
+	}
+	offers, err := catalog.NewStore(pool).GetActiveProductOffers(ctx, "demo-game")
+	if err != nil || len(offers) != 3 {
+		t.Fatalf("active game offers = %+v, %v; want three", offers, err)
+	}
+	for index, want := range []struct {
+		seller string
+		price  int64
+		stock  int64
+		sales  int64
+		rating *float64
+	}{
+		{seller: "fixture-seller-one", price: 700},
+		{seller: "demo-extra-a", price: 800, stock: 1, sales: 5, rating: new(4.8)},
+		{seller: "fixture-seller-two", price: 800, stock: 3, rating: new(4.25)},
+	} {
+		got := offers[index]
+		if got.ID == uuid.Nil || got.Seller.Slug != want.seller || got.PriceCents != want.price ||
+			got.Stock != want.stock || got.Seller.Sales != want.sales || !reflect.DeepEqual(got.Seller.Rating, want.rating) {
+			t.Errorf("offer %d = %+v, want %+v", index, got, want)
+		}
+	}
 }
 
 func seedFixture() snapshot.Snapshot {
@@ -112,8 +226,13 @@ func seedFixture() snapshot.Snapshot {
 		Products: []snapshot.Product{
 			{
 				Slug: "demo-game", Name: "Demo Game", Kind: "game", Platform: "Steam",
-				Regions: []snapshot.Region{{Code: "global", Name: "Global"}},
-				Genres:  []snapshot.Genre{{Code: "action", Name: "Action"}},
+				Regions:     []snapshot.Region{{Code: "global", Name: "Global"}},
+				Genres:      []snapshot.Genre{{Code: "action", Name: "Action"}},
+				Description: new("Demo description"),
+				Gallery: []snapshot.ProductImage{
+					{URL: "/z-cover.webp", Alt: "Cover artwork"}, {URL: "/a-screenshot.webp", Alt: "A screenshot"},
+				},
+				ActivationSteps: []string{"Redeem your key"},
 			},
 			{
 				Slug: "demo-card", Name: "Demo Card", Kind: "gift_card", Platform: "Xbox",
@@ -122,7 +241,7 @@ func seedFixture() snapshot.Snapshot {
 		},
 		Sellers: []snapshot.Seller{
 			{Slug: "fixture-seller-one", Name: "Fixture Seller One"},
-			{Slug: "fixture-seller-two", Name: "Fixture Seller Two"},
+			{Slug: "fixture-seller-two", Name: "Fixture Seller Two", RatingHundredths: new(425)},
 		},
 		Offers: []snapshot.Offer{
 			{ProductSlug: "demo-game", SellerSlug: "fixture-seller-one", PriceCents: 1000, PromotionalPriceCents: &promo},
@@ -164,7 +283,7 @@ func assertSeedCounts(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 	for table, want := range map[string]int{
 		"catalog.products": 2, "catalog.sellers": 4, "catalog.offers": 7, "catalog.keys": 21,
-		"catalog.product_regions": 2, "catalog.product_genres": 1,
+		"catalog.product_regions": 2, "catalog.product_genres": 1, "catalog.product_images": 2,
 		"home.sections": 2, "home.section_products": 3, "home.banners": 2,
 		"home.home_blocks": 5, "home.new_releases": 1,
 	} {
@@ -180,7 +299,7 @@ func seededRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool) map[strin
 	data := make(map[string]string)
 	for _, table := range []string{
 		"catalog.products", "catalog.sellers", "catalog.offers", "catalog.keys",
-		"catalog.product_regions", "catalog.product_genres",
+		"catalog.product_regions", "catalog.product_genres", "catalog.product_images",
 		"home.sections", "home.section_products", "home.banners",
 		"home.home_blocks", "home.new_releases",
 	} {

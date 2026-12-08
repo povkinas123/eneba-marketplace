@@ -42,6 +42,7 @@ func TestMigrationCycle(t *testing.T) {
 	assertMarketplaceSchema(t, ctx, connection, true)
 	assertSearchDocument(t, ctx, connection)
 	assertMarketplaceConstraints(t, ctx, connection)
+	assertProductDetailsCycle(t, ctx, connection, provider)
 
 	if _, err := provider.DownTo(ctx, 0); err != nil {
 		t.Fatalf("roll back PostgreSQL migrations: %v", err)
@@ -55,6 +56,35 @@ func TestMigrationCycle(t *testing.T) {
 	if results := migrateUp(t, ctx, provider); len(results) != 0 {
 		t.Fatalf("repeated Up applied %d migrations, want 0", len(results))
 	}
+}
+
+func assertProductDetailsCycle(t *testing.T, ctx context.Context, connection *sql.DB, provider *goose.Provider) {
+	t.Helper()
+	assertLegacyProduct := func() {
+		t.Helper()
+		var metadataMissing bool
+		err := connection.QueryRowContext(ctx, `
+			SELECT description IS NULL AND cardinality(activation_steps) = 0
+			FROM catalog.products WHERE slug = 'legacy-search-product'
+		`).Scan(&metadataMissing)
+		if err != nil || !metadataMissing {
+			t.Fatalf("legacy product missing metadata = %t, %v; want a readable product", metadataMissing, err)
+		}
+	}
+	assertLegacyProduct()
+	if _, err := provider.Down(ctx); err != nil {
+		t.Fatalf("roll back product details migration: %v", err)
+	}
+	var galleryPresent bool
+	var name string
+	if err := connection.QueryRowContext(ctx, `
+		SELECT to_regclass('catalog.product_images') IS NOT NULL, name
+		FROM catalog.products WHERE slug = 'legacy-search-product'
+	`).Scan(&galleryPresent, &name); err != nil || galleryPresent || name != "Legacy · Title" {
+		t.Fatalf("product details rollback = %t, %q, %v; want only the legacy product", galleryPresent, name, err)
+	}
+	migrateUp(t, ctx, provider)
+	assertLegacyProduct()
 }
 
 func assertSearchDocument(t *testing.T, ctx context.Context, connection *sql.DB) {
@@ -95,6 +125,7 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 		"catalog.products",
 		"catalog.product_regions",
 		"catalog.product_genres",
+		"catalog.product_images",
 		"catalog.products_active_search_text_trgm_idx",
 		"catalog.sellers",
 		"catalog.offers",

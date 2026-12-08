@@ -22,9 +22,10 @@ func Categories() []Category {
 }
 
 func NewSynthetic() Snapshot {
+	rating := 490
 	value := Snapshot{
 		Version: Version, Source: Synthetic, Currency: Currency,
-		Sellers: []Seller{{Slug: "demo-store", Name: "Demo Store"}},
+		Sellers: []Seller{{Slug: "demo-store", Name: "Demo Store", RatingHundredths: &rating}},
 		Banners: DemoBanners(),
 	}
 	titles := []string{
@@ -68,6 +69,9 @@ func NewSynthetic() Snapshot {
 					product.Genres = append(product.Genres, genres[(index+1)%len(genres)])
 				}
 			}
+			if product.Slug == "demo-nintendo-01" {
+				addOrbitWorkshopDetails(&product)
+			}
 			offer := Offer{ProductSlug: product.Slug, SellerSlug: "demo-store", PriceCents: price}
 			if product.Kind == "game" && index%5 == 0 {
 				msrp := price * 2
@@ -83,6 +87,22 @@ func NewSynthetic() Snapshot {
 		value.HomeBlocks = append(value.HomeBlocks, block)
 	}
 	return value
+}
+
+func addOrbitWorkshopDetails(product *Product) {
+	cover := "/seed/products/orbit-workshop/cover.webp"
+	description := "Run a repair station above a distant world. Rebuild damaged ships, organize your tools, and keep the orbital workshop running as new jobs arrive."
+	product.ImageURL = &cover
+	product.Description = &description
+	product.Gallery = []ProductImage{
+		{URL: cover, Alt: "An orbital workshop above a planet"},
+		{URL: "/seed/products/orbit-workshop/workshop.webp", Alt: "A workbench and repair tools inside the space workshop"},
+	}
+	product.ActivationSteps = []string{
+		"Open Nintendo eShop on your Nintendo Switch with the Nintendo Account you use to play.",
+		"Choose Enter Code and enter the download code supplied with your purchase.",
+		"Confirm the title and follow the prompts to download it.",
+	}
 }
 
 func DemoBanners() []Banner {
