@@ -1,6 +1,7 @@
 import type { components } from "@eneba/api-client";
 import { Badge } from "@repo/components/badge";
 import { ProductCard } from "@repo/components/product-card";
+import { productImageUrl } from "@/lib/product-image";
 import { productPath } from "@/lib/product-path";
 
 type ShelfProduct =
@@ -20,6 +21,7 @@ export function ProductShelf({ products }: { products: ShelfProduct[] }) {
   return (
     <ul className={shelfLayout} data-home-block-state="ready">
       {products.map((product) => {
+        const imageUrl = productImageUrl(product);
         const currency = new Intl.NumberFormat("en-US", {
           style: "currency",
           currency: product.currency,
@@ -36,11 +38,7 @@ export function ProductShelf({ products }: { products: ShelfProduct[] }) {
               href={productPath(product.slug)}
               platform={product.platform}
               region={product.region}
-              image={
-                product.image_url
-                  ? { src: product.image_url, alt: "" }
-                  : undefined
-              }
+              image={imageUrl ? { src: imageUrl, alt: "" } : undefined}
               price={{ amount: currency.format(product.price_cents / 100) }}
               badge={
                 msrp ? (

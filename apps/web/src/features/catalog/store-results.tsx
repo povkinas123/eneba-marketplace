@@ -1,6 +1,7 @@
 import { Badge } from "@repo/components/badge";
 import { Pagination, type PaginationLink } from "@repo/components/pagination";
 import { ProductCard } from "@repo/components/product-card";
+import { productImageUrl } from "@/lib/product-image";
 import { productPath } from "@/lib/product-path";
 import {
   catalogHref,
@@ -40,39 +41,40 @@ export function StoreResults({
       </h2>
       {products.length ? (
         <ul className={resultsGrid}>
-          {products.map((product) => (
-            <li
-              key={product.slug}
-              className="min-w-0"
-              data-store-product={product.slug}
-            >
-              <ProductCard
-                title={product.name}
-                href={productPath(product.slug)}
-                platform={product.platform}
-                region={product.region}
-                image={
-                  product.image_url
-                    ? { src: product.image_url, alt: "" }
-                    : undefined
-                }
-                badge={
-                  product.type === "gift_card" ? (
-                    <Badge>Gift card</Badge>
-                  ) : undefined
-                }
-                price={
-                  product.price_cents === null
-                    ? undefined
-                    : {
-                        amount: formatPrice(product.price_cents),
-                        prefix: "From",
-                      }
-                }
-                variant={product.price_cents === null ? "sold-out" : "default"}
-              />
-            </li>
-          ))}
+          {products.map((product) => {
+            const imageUrl = productImageUrl(product);
+            return (
+              <li
+                key={product.slug}
+                className="min-w-0"
+                data-store-product={product.slug}
+              >
+                <ProductCard
+                  title={product.name}
+                  href={productPath(product.slug)}
+                  platform={product.platform}
+                  region={product.region}
+                  image={imageUrl ? { src: imageUrl, alt: "" } : undefined}
+                  badge={
+                    product.type === "gift_card" ? (
+                      <Badge>Gift card</Badge>
+                    ) : undefined
+                  }
+                  price={
+                    product.price_cents === null
+                      ? undefined
+                      : {
+                          amount: formatPrice(product.price_cents),
+                          prefix: "From",
+                        }
+                  }
+                  variant={
+                    product.price_cents === null ? "sold-out" : "default"
+                  }
+                />
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <div className="grid gap-3 rounded-card border border-border bg-surface px-5 py-8">

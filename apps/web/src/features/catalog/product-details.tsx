@@ -2,6 +2,7 @@ import { Badge } from "@repo/components/badge";
 import { Disclosure } from "@repo/components/disclosure";
 import { Price } from "@repo/components/price";
 import { ProductGallery } from "@repo/components/product-gallery";
+import { productImageUrl } from "@/lib/product-image";
 import type { ProductDetail, ProductOffer } from "./catalog-types";
 import { formatPrice } from "./format";
 
@@ -12,11 +13,12 @@ export function ProductDetails({
   product: ProductDetail;
   featuredOffer?: ProductOffer;
 }) {
+  const imageUrl = productImageUrl(product);
   const images =
     product.gallery.length > 0
       ? product.gallery
-      : product.image_url
-        ? [{ url: product.image_url, alt: `${product.name} cover art` }]
+      : imageUrl
+        ? [{ url: imageUrl, alt: `${product.name} cover art` }]
         : [];
   const region = product.regions.length
     ? product.regions.map(({ label }) => label).join(", ")

@@ -22,6 +22,29 @@ function catalogProxyRequests(page: Page) {
   return requests;
 }
 
+test("loads cover art on gift cards and games", async ({ page }) => {
+  for (const { platform, count } of [
+    { platform: "Gift Card", count: 3 },
+    { platform: "Steam", count: 1 },
+  ]) {
+    const query = new URLSearchParams({ platform, sort: "name_asc" });
+    await page.goto(`/store?${query.toString()}`);
+
+    for (let index = 0; index < count; index++) {
+      const cover = page.locator(products).nth(index).locator("img");
+      await expect(cover).toBeVisible();
+      await cover.scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          cover.evaluate(
+            (image: { naturalWidth: number }) => image.naturalWidth,
+          ),
+        )
+        .toBeGreaterThan(0);
+    }
+  }
+});
+
 test("filters, sorting, and page survive a server-rendered reload", async ({
   page,
 }) => {
