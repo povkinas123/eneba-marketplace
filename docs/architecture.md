@@ -205,6 +205,48 @@ Fulfilled and cancelled orders are terminal. The future checkout caller wraps ea
 
 `KeyReveal` sends the key ID to the `revealKey` Server Action when the shopper chooses Reveal key. Go checks the owner and order state, decrypts the sold key, and commits a metadata-only audit entry before returning the code. Each successful request records a new event. Key values are kept in component state while displayed and copied on the shopper's explicit request. [Orders ADR](adr/0018-owner-scoped-orders-and-key-reveal.md)
 
+## Checkout
+
+The signed-in shopper reviews an uncached quote. The checkout start transaction checks the displayed selections and prices, locks available keys with `FOR UPDATE SKIP LOCKED`, and stores a placed order with its prices and an attempt. Go creates the unconfirmed payment intent using the attempt ID as its provider idempotency key and binds the provider ID before the browser can confirm. The reviewed cart stays locked until fulfillment or cancellation.
+
+```mermaid
+sequenceDiagram
+    participant Browser
+    participant Next as Next.js
+    participant Go
+    participant Stripe
+    Browser->>Browser: elements.submit()
+    Browser->>Next: startCheckout
+    Next->>Go: Verify prices and reserve keys
+    Go->>Stripe: Create unconfirmed intent
+    Go-->>Browser: Send bound client secret through Next.js
+    alt Success
+        Browser->>Stripe: confirmPayment
+        Stripe->>Go: Signed success webhook
+        Go->>Go: Sell reserved keys, fulfill, enqueue email
+        Browser->>Next: Read fulfillment and open order details
+    else Decline
+        Browser->>Stripe: confirmPayment
+        Stripe-->>Browser: Card declined
+        Stripe->>Go: Signed payment-failed webhook
+        Go->>Go: Keep reservation for retry within the original deadline
+    else 3DS
+        Browser->>Stripe: confirmPayment and complete authentication
+        Stripe-->>Browser: Resume inline or return to checkout completion
+        Browser->>Next: Poll owner-scoped checkout status
+        Stripe->>Go: Signed success webhook
+        Go->>Go: Fulfill and enqueue email
+    else Abandonment
+        Go->>Stripe: Check intent and request cancellation at deadline
+        Stripe-->>Go: Cancelled, succeeded, or unresolved
+        Go->>Go: Release on cancellation, fulfill on success, retry unresolved
+    end
+```
+
+A committed event ID acknowledges duplicate delivery without repeating changes. The attempt's terminal state also guards distinct event IDs. The event and its effects share one transaction, so a failed write leaves a delivery retryable. If the webhook reaches Go before the browser returns, the first status read can already show a fulfilled order.
+
+An elapsed 15-minute reservation starts reconciliation. A bound intent that succeeds before cancellation fulfills from the held keys, even after the local deadline. Go releases keys only after Stripe confirms cancellation. Stale events after release leave the order terminal. A contradictory paid result after release raises a reconciliation alert without taking another shopper's stock. The delivery email links to the order detail, which reveals each key only through the audited owner action. [Checkout ADR](adr/0019-stripe-checkout-and-digital-fulfillment.md)
+
 ## Health request paths
 
 | Caller | Path |

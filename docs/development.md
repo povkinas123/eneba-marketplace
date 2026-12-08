@@ -115,6 +115,12 @@ Open Orders from the account navigation. The fixtures include placed, fulfilled,
 
 The local startup and fixture commands share the ignored `.env.orders.local` encryption key file. For deployment, supply `ORDER_KEYS_SECRET` to Go from the secret store. Retain the same key while stored ciphertext uses it. [Account architecture](architecture.md#account-and-orders)
 
+### Checkout and Stripe
+
+The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and choose Pay with test payment. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
+
+Stripe test mode uses the Payment Element and a Stripe CLI listener. The integration uses a test publishable key in Next.js and a test secret key and webhook signing secret in Go. The default browser suite exercises the fake provider. [Checkout architecture](architecture.md#checkout)
+
 ## Checks and contract updates
 
 ```sh
