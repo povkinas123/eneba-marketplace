@@ -38,11 +38,12 @@ export function productImageUrl(
   const index = Number(match[2]) - 1;
   if (index < 0 || index >= 80) return null;
 
-  if (match[1] === "gift-cards") {
-    const title = demoTitles[Math.floor(index / 10)];
-    return `/seed/gift-cards/${title}.webp`;
-  }
+  const giftCard = match[1] === "gift-cards";
+  const title =
+    demoTitles[giftCard ? Math.floor(index / 10) : index % demoTitles.length];
+  if (!title) return null;
 
-  const title = demoTitles[index % demoTitles.length];
-  return `/seed/products/${title}/cover.webp`;
+  return giftCard
+    ? `/seed/gift-cards/${title}.webp`
+    : `/seed/products/${title}/cover.webp`;
 }
