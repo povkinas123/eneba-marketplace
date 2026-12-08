@@ -36,14 +36,12 @@ test("renders artwork for game editions and gift cards @smoke", async ({
   page,
 }) => {
   const products = [
-    ["demo-nintendo-02", "cover"],
-    ["demo-gift-cards-11", "gift-card"],
+    ["demo-nintendo-02", "Mosslight Harbor · Standard", "cover"],
+    ["demo-gift-cards-11", "Mosslight Harbor Gift Card · €5", "gift-card"],
   ] as const;
-  for (const [slug, image] of products) {
+  for (const [slug, name, image] of products) {
     expect((await page.goto(`/p/${slug}`))?.status()).toBe(200);
-    const artwork = page.getByRole("img", {
-      name: /Mosslight Harbor.*cover art/,
-    });
+    const artwork = page.getByRole("img", { name, exact: true });
     await expect(artwork).toHaveAttribute(
       "src",
       `/seed/products/mosslight-harbor/${image}.webp`,
