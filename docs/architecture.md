@@ -56,7 +56,7 @@ Commerce records use stable profile IDs. The auth feature will add Better Auth's
 
 ## HTTP contract
 
-Huma registers the health and homepage operations on chi. The liveness operation `GET /v1/healthz` returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server and can run without a database. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.
+Huma registers versioned operations on chi. The liveness operation `GET /v1/healthz` returns `200` with `{"status":"ok"}`. The API’s `openapi` subcommand uses the same registration as the HTTP server and can run without a database. The resulting `packages/api-client/openapi.json` generates `src/schema.generated.ts` with `openapi-typescript`. The package exports `createApiClient`, which uses those types with `openapi-fetch`.
 
 ## Homepage
 
@@ -139,7 +139,15 @@ PostgreSQL generates and indexes a normalized document from the product title an
 
 Homepage and store cards, search results, and suggestions link to `/p/[slug]`. The legacy `/product/[slug]` route permanently redirects to it. The product route and metadata share parallel, server-only Go reads from `GET /v1/products/{slug}` and `GET /v1/products/{slug}/offers`. The latter returns active offers ordered by price, seller slug, and offer ID, including zero-stock offers. Stock counts available keys per offer. Seller sales count quantities across placed and fulfilled orders.
 
-On-demand ISR revalidates the page after 60 seconds. The data cache tags details with `product:<slug>` for one hour and offers with `product-offers:<slug>` for 60 seconds. An upstream 404 from either read returns the styled product 404 before rendering. Transient errors fail the render so revalidation can retry. The featured price and structured data use in-stock offers. The offer action selects the exact row locally and invokes the cart feature's public stub. [Product page ADR](adr/0014-product-page.md)
+On-demand ISR revalidates the page after 60 seconds. The data cache tags details with `product:<slug>` for one hour and offers with `product-offers:<slug>` for 60 seconds. An upstream 404 from either read returns the styled product 404 before rendering. Transient errors fail the render so revalidation can retry. The featured price and structured data use in-stock offers. The offer action sends the exact offer ID and its displayed price to the cart. [Product page ADR](adr/0014-product-page.md)
+
+## Cart
+
+The guest browser stores offer IDs, requested quantities, and the last quoted unit prices in a versioned local record. The same client provider drives the header badge and `/cart`. Next.js Server Actions use the typed Go client to request an uncached quote before accepting a guest edit. A quote failure keeps the shopper's selections available for retry.
+
+`POST /v1/cart/quote` resolves the selected offers against active catalog products and available keys. It returns integer EUR prices and the subtotal for fully fillable lines. Price changes appear alongside the previous price. A stock shortage preserves the requested quantity and excludes its line from the subtotal until the shopper resolves it.
+
+The signed-in operations use profile-owned rows in `cart.carts` and `cart.items` and require a verified principal. Once authentication is connected, signed-in Server Actions expire that profile's stored-selection tag on successful writes and use the same live quote for pricing. [Cart and sign-in merge ADR](adr/0015-cart-intent-and-live-quotes.md)
 
 ## Health request paths
 

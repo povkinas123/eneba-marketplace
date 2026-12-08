@@ -1,51 +1,68 @@
 "use client";
 
 import { useState } from "react";
-import { addOfferToCart, type AddOfferToCartResult } from "@/features/cart";
+import { useCart, type PricedCartLine } from "@/features/cart";
+import { formatCartPrice } from "@/features/cart/format";
 import type { ProductOffer } from "@/features/catalog/catalog-types";
-import { formatPrice } from "@/features/catalog/format";
 import { OfferList } from "@/features/catalog/offer-list";
 
 type Selection = {
-  offer: ProductOffer;
-  status: "pending" | AddOfferToCartResult["status"];
+  offerId?: string;
+  message: string;
 };
+
+function offerFeedback(offer: ProductOffer, current: PricedCartLine) {
+  const seller = current.sellerName ?? offer.seller.name;
+  let message =
+    current.unitPriceCents == null
+      ? `Added the offer from ${seller} to your cart.`
+      : `Added the offer from ${seller} at ${formatCartPrice(current.unitPriceCents)} to your cart.`;
+  if (current.priceChanged && current.previousUnitPriceCents != null) {
+    message += ` The previous price was ${formatCartPrice(current.previousUnitPriceCents)}.`;
+  }
+  switch (current.status) {
+    case "insufficient_stock":
+      return message + ` Only ${String(current.availableQuantity)} in stock.`;
+    case "out_of_stock":
+      return message + " The offer is now out of stock.";
+    case "unavailable":
+      return message + " The offer is no longer available.";
+    case "available":
+      return message;
+  }
+}
 
 export function ProductOfferActions({ offers }: { offers: ProductOffer[] }) {
   const [selection, setSelection] = useState<Selection | null>(null);
+  const { addToCart, pending } = useCart();
 
   async function chooseOffer(offer: ProductOffer) {
-    setSelection({ offer, status: "pending" });
-    try {
-      const { status } = await addOfferToCart({
-        offerId: offer.id,
-        quantity: 1,
-      });
-      setSelection({ offer, status });
-    } catch {
-      setSelection({ offer, status: "unavailable" });
+    const result = await addToCart({
+      offerId: offer.id,
+      quantity: 1,
+      lastQuotedUnitPriceCents: offer.price_cents,
+    });
+    if (result.status === "error") {
+      setSelection({ message: result.message });
+      return;
     }
-  }
-
-  let status: string | null = null;
-  if (selection) {
-    const offerLabel = `${selection.offer.seller.name} at ${formatPrice(selection.offer.price_cents)}`;
-    if (selection.status === "added") {
-      status = `Added the offer from ${offerLabel} to your cart.`;
-    } else {
-      status = `Selected ${offerLabel}.`;
-      if (selection.status === "unavailable") {
-        status += " Cart is not available yet.";
-      }
+    const current = result.quote.lines.find(
+      (line) => line.offerId === offer.id,
+    );
+    if (current) {
+      setSelection({
+        offerId: offer.id,
+        message: offerFeedback(offer, current),
+      });
     }
   }
 
   return (
     <OfferList
       offers={offers}
-      selectedOfferId={selection?.offer.id}
-      pending={selection?.status === "pending"}
-      status={status}
+      selectedOfferId={selection?.offerId}
+      pending={pending}
+      status={selection?.message}
       onChooseOffer={(offer) => {
         void chooseOffer(offer);
       }}

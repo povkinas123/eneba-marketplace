@@ -66,7 +66,7 @@ func fixtureHomeProduct() common.Product {
 }
 
 func TestHomeRoutes(t *testing.T) {
-	router, spec := New(homeFixture{}, nil, nil)
+	router, spec := New(homeFixture{}, nil, nil, nil)
 	for _, test := range []struct {
 		path        string
 		operationID string
@@ -122,7 +122,7 @@ func TestHomeRouteFailures(t *testing.T) {
 		{"no service during schema export", "/v1/home", nil, http.StatusServiceUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			router, _ := New(test.service, nil, nil)
+			router, _ := New(test.service, nil, nil, nil)
 			response := httptest.NewRecorder()
 			router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, test.path, nil))
 			if response.Code != test.wantStatus {
