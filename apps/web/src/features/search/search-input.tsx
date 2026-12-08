@@ -9,12 +9,13 @@ import { SearchMatch } from "./highlight-search-match";
 import { maxSearchQueryLength } from "./search-input-query";
 import { useSearchSuggest } from "./use-search-suggest";
 
-export function SearchInput() {
+export function SearchInput({ prominent = false }: { prominent?: boolean }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
   const suggest = useSearchSuggest();
   const options = suggest.status === "ready" ? suggest.options : [];
+  const label = prominent ? "Search games and gift cards" : "Search products";
 
   function close() {
     setOpen(false);
@@ -41,13 +42,17 @@ export function SearchInput() {
     <form
       action="/search"
       role="search"
-      className="flex items-start gap-2"
+      className={
+        prominent
+          ? "flex min-w-0 flex-1 items-start gap-2 [&_input]:min-h-12"
+          : "flex items-start gap-2"
+      }
       onSubmit={close}
     >
       <Combobox
-        label="Search products"
+        label={label}
         inputName="q"
-        placeholder="Search products"
+        placeholder={label}
         maxLength={maxSearchQueryLength}
         query={query}
         options={options.map((option) => ({
@@ -68,7 +73,13 @@ export function SearchInput() {
         }}
         onOptionSelect={selectOption}
       />
-      <Button type="submit">Search</Button>
+      <Button
+        type="submit"
+        size={prominent ? "lg" : "md"}
+        variant={prominent ? "secondary" : "primary"}
+      >
+        Search
+      </Button>
     </form>
   );
 }

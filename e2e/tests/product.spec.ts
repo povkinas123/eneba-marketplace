@@ -69,7 +69,9 @@ test("typo search links to the product and adds the third offer", async ({
   page,
 }) => {
   await page.goto("/");
-  const search = page.getByRole("combobox", { name: "Search products" });
+  const search = page.getByRole("combobox", {
+    name: "Search games and gift cards",
+  });
   await search.fill("orbit workshp standard");
   await search.press("Enter");
   await expect(

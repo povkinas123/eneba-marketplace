@@ -47,6 +47,21 @@ export function getBestsellers(id: string) {
   );
 }
 
+export function getHomepageGames(id: string) {
+  return readHomeResponse(
+    createBlockClient(id).GET("/v1/products", {
+      params: {
+        query: {
+          type: ["game"],
+          min_price_cents: 0,
+          sort: "newest",
+          page_size: 4,
+        },
+      },
+    }),
+  );
+}
+
 export function getNewReleases(id: string) {
   return readHomeResponse(
     createBlockClient(id).GET("/v1/home/blocks/new_releases"),

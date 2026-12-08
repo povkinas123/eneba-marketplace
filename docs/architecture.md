@@ -68,9 +68,13 @@ Huma registers versioned operations on chi. The liveness operation `GET /v1/heal
 
 ## Homepage
 
-`GET /v1/home` reads enabled rows from `home.home_blocks` in database position order. The web route uses that layout on each request. Each known block fetches its own typed payload directly from Go and can stream independently. Next revalidates successful payloads after 60 seconds and tags them as `home:block:<id>`. Huma's layout schema keeps the type open so an older web deployment can skip an unknown type.
+The homepage places the storefront search in its opening section alongside links to the games catalog and platform filters. The global header provides the same search on other routes. The home feature receives the search and catalog links from route composition.
 
-A provider failure returns a sanitized `503` and logs the block type on Go. If web cannot fetch a payload, that section shows an unavailable state while its siblings render. A payload `404` hides a block that was disabled since the layout was read. A successful empty payload keeps the enabled section visible with an empty state.
+`GET /v1/home` reads enabled rows from `home.home_blocks` in database position order. The web homepage puts the enabled bestseller shelf directly below the opening section and keeps the remaining blocks in the returned order. Each known block fetches its own typed payload directly from Go and can stream independently. Next revalidates successful payloads after 60 seconds and tags them as `home:block:<id>`. Huma's layout schema keeps the type open so an older web deployment can skip an unknown type. [Search-first homepage ADR](adr/0023-search-first-homepage.md)
+
+A provider failure returns a sanitized `503` and logs the block type on Go. If web cannot fetch a payload, that section shows an unavailable state while its siblings render. A payload `404` hides a block that was disabled since the layout was read. Enabled sections can show an empty state when their payload has no items.
+
+An empty bestseller payload prompts the homepage to fetch up to four available games from the catalog for an Explore games shelf. Ranked products use the configured bestseller title when sales data is available.
 
 `GET /v1/home` returns the following initial layout.
 
@@ -206,6 +210,8 @@ Demo authentication disables verification and reset mail and closes the storefro
 ## Account and orders
 
 The protected account layout provides Profile, Sessions, Orders, and My keys. Better Auth saves the shopper's display name and manages the session list and revocation. The browser receives session IDs and display metadata. Next.js uses its authenticated server API client for orders and purchased keys.
+
+Session, order, and purchased-key timestamps display in the browser's time zone. The shared `LocalDateTime` component renders a labeled UTC value in the initial HTML and localizes it after hydration. The `time` element retains the original timestamp in its `datetime` attribute. Homepage release dates represent calendar days and display the same date across time zones.
 
 Go resolves the profile from the JWT subject and scopes reads and reveals through the checkout attempt's profile ID. A missing or foreign order returns the same 404. Order details use product, seller, quantity, and price snapshots recorded with the purchase. My keys lists sold inventory assigned to fulfilled orders.
 

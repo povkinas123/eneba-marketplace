@@ -82,7 +82,7 @@ When using your own `DATABASE_URL`, provision the three extensions on that datab
 
 ### Catalog snapshot
 
-`make seed` loads the committed versioned EUR catalog into migrated local PostgreSQL. It accepts a loopback address, localhost, or a Unix socket. Repeat seeding to apply data changes while retaining catalog IDs, existing inventory reservations, and the homepage layout. The seed retains snapshot MSRP and adds synthetic release dates for demo games. Bestsellers displays an empty state until orders qualify for the next refresh. To use a different local file, run the Go command with `--snapshot PATH`.
+`make seed` loads the committed versioned EUR catalog into migrated local PostgreSQL. It accepts a loopback address, localhost, or a Unix socket. Repeat seeding to apply data changes while retaining catalog IDs, existing inventory reservations, and the homepage layout. The seed retains snapshot MSRP and adds synthetic release dates for demo games. The homepage shows available catalog games until orders qualify for the next bestseller refresh. To use a different local file, run the Go command with `--snapshot PATH`.
 
 Regenerate the deterministic synthetic snapshot from the repository root.
 
