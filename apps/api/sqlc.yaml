@@ -1,0 +1,114 @@
+version: "2"
+sql:
+  - engine: postgresql
+    schema: internal/platform/migrations
+    queries: internal/features/catalog/queries
+    gen:
+      go:
+        package: catalogsql
+        out: internal/features/catalog/internal/catalogsql
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+
+  # Enable each entry when its feature adds a query.
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/home/queries
+  #   gen:
+  #     go:
+  #       package: homesql
+  #       out: internal/features/home/internal/homesql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID
+
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/search/queries
+  #   gen:
+  #     go:
+  #       package: searchsql
+  #       out: internal/features/search/internal/searchsql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID
+
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/cart/queries
+  #   gen:
+  #     go:
+  #       package: cartsql
+  #       out: internal/features/cart/internal/cartsql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID
+
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/checkout/queries
+  #   gen:
+  #     go:
+  #       package: checkoutsql
+  #       out: internal/features/checkout/internal/checkoutsql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID
+
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/orders/queries
+  #   gen:
+  #     go:
+  #       package: orderssql
+  #       out: internal/features/orders/internal/orderssql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID
+
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/account/queries
+  #   gen:
+  #     go:
+  #       package: accountsql
+  #       out: internal/features/account/internal/accountsql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID
+
+  # - engine: postgresql
+  #   schema: internal/platform/migrations
+  #   queries: internal/features/auth/queries
+  #   gen:
+  #     go:
+  #       package: authsql
+  #       out: internal/features/auth/internal/authsql
+  #       sql_package: pgx/v5
+  #       omit_unused_structs: true
+  #       emit_pointers_for_null_types: true
+  #       overrides:
+  #         - db_type: uuid
+  #           go_type: github.com/google/uuid.UUID

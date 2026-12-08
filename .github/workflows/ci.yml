@@ -68,7 +68,7 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
         run: |
-          targets=(:lint :typecheck :test :test-integration :build :format-check)
+          targets=(:lint :typecheck :test :test-integration :migrations-check :build :format-check)
           if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             proto run moon -- ci --base "$BASE_SHA" --head "$GITHUB_SHA" --include-relations "${targets[@]}"
           else

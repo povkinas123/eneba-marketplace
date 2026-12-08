@@ -1,0 +1,145 @@
+//go:build integration
+
+package integration
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/pressly/goose/v3"
+)
+
+func TestMigrationCycle(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+
+	connection, provider := newMigrationProvider(t, startPostgres(t, ctx))
+
+	if results := migrateUp(t, ctx, provider); len(results) == 0 {
+		t.Fatal("first Up applied no migrations")
+	}
+	appliedVersion, err := provider.GetDBVersion(ctx)
+	if err != nil {
+		t.Fatalf("read applied migration version: %v", err)
+	}
+	if appliedVersion == 0 {
+		t.Fatal("migration version is 0 after Up")
+	}
+	assertMarketplaceSchema(t, ctx, connection, true)
+	assertMarketplaceConstraints(t, ctx, connection)
+
+	if _, err := provider.DownTo(ctx, 0); err != nil {
+		t.Fatalf("roll back PostgreSQL migrations: %v", err)
+	}
+	assertMigrationVersion(t, ctx, provider, 0)
+	assertMarketplaceSchema(t, ctx, connection, false)
+
+	migrateUp(t, ctx, provider)
+	assertMigrationVersion(t, ctx, provider, appliedVersion)
+	assertMarketplaceSchema(t, ctx, connection, true)
+	if results := migrateUp(t, ctx, provider); len(results) != 0 {
+		t.Fatalf("repeated Up applied %d migrations, want 0", len(results))
+	}
+}
+
+func assertMigrationVersion(t *testing.T, ctx context.Context, provider *goose.Provider, want int64) {
+	t.Helper()
+
+	got, err := provider.GetDBVersion(ctx)
+	if err != nil {
+		t.Fatalf("read migration version: %v", err)
+	}
+	if got != want {
+		t.Errorf("migration version = %d, want %d", got, want)
+	}
+}
+
+func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.DB, wantPresent bool) {
+	t.Helper()
+
+	for _, table := range []string{
+		"account.profiles",
+		"catalog.products",
+		"catalog.sellers",
+		"catalog.offers",
+		"catalog.keys",
+		"cart.carts",
+		"cart.items",
+		"checkout.attempts",
+		"orders.orders",
+		"orders.items",
+		"home.sections",
+		"home.section_products",
+	} {
+		var present bool
+		err := connection.QueryRowContext(ctx, "SELECT to_regclass($1) IS NOT NULL", table).Scan(&present)
+		if err != nil {
+			t.Fatalf("check table %s: %v", table, err)
+		}
+		if present != wantPresent {
+			t.Errorf("table %s present = %t, want %t", table, present, wantPresent)
+		}
+	}
+
+	if !wantPresent {
+		var schemas int
+		err := connection.QueryRowContext(ctx, `
+			SELECT count(*) FROM pg_namespace
+			WHERE nspname IN ('account', 'catalog', 'cart', 'checkout', 'orders', 'home')
+		`).Scan(&schemas)
+		if err != nil {
+			t.Fatalf("check application schemas after rollback: %v", err)
+		}
+		if schemas != 0 {
+			t.Errorf("application schemas after rollback = %d, want 0", schemas)
+		}
+	}
+
+	var extensions int
+	err := connection.QueryRowContext(ctx, `
+		SELECT count(*) FROM pg_extension WHERE extname IN ('pg_trgm', 'unaccent', 'citext')
+	`).Scan(&extensions)
+	if err != nil {
+		t.Fatalf("check PostgreSQL extensions: %v", err)
+	}
+	if extensions != 3 {
+		t.Errorf("installed marketplace extensions = %d, want 3", extensions)
+	}
+}
+
+func assertMarketplaceConstraints(t *testing.T, ctx context.Context, connection *sql.DB) {
+	t.Helper()
+
+	if _, err := connection.ExecContext(ctx, `
+		INSERT INTO catalog.products (slug, name, platform, region)
+		VALUES ('test-product', 'Test Product', 'Steam', 'Global');
+		INSERT INTO catalog.sellers (slug, name) VALUES ('test-seller', 'Test Seller');
+		INSERT INTO catalog.offers (product_id, seller_id, price_cents)
+		SELECT products.id, sellers.id, 1099 FROM catalog.products CROSS JOIN catalog.sellers;
+		INSERT INTO account.profiles (display_name) VALUES ('Test Buyer');
+		INSERT INTO cart.carts (guest_token_hash) VALUES (decode(repeat('11', 32), 'hex'));
+	`); err != nil {
+		t.Fatalf("insert marketplace constraint fixtures: %v", err)
+	}
+
+	_, err := connection.ExecContext(ctx, `
+		INSERT INTO catalog.keys (offer_id, ciphertext, status)
+		SELECT id, decode('01', 'hex'), 'reserved' FROM catalog.offers
+	`)
+	var postgresError *pgconn.PgError
+	if !errors.As(err, &postgresError) || postgresError.ConstraintName != "keys_status_fields" {
+		t.Errorf("key reservation without owner or deadline error = %v, want keys_status_fields violation", err)
+	}
+
+	_, err = connection.ExecContext(ctx, `
+		INSERT INTO checkout.attempts (cart_id, profile_id, idempotency_key)
+		SELECT carts.id, profiles.id, 'guest-checkout' FROM cart.carts CROSS JOIN account.profiles
+	`)
+	if !errors.As(err, &postgresError) || postgresError.Code != "23503" {
+		t.Errorf("guest checkout error = %v, want foreign key violation", err)
+	}
+}

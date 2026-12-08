@@ -6,13 +6,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"mime"
 	"net/http"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/testcontainers/testcontainers-go"
+	"github.com/testcontainers/testcontainers-go/network"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
 
@@ -22,20 +23,31 @@ func TestAPIHealthInContainer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Minute)
 	defer cancel()
 
-	// Go runs the test in this package directory. The production Dockerfile uses the repo root.
-	root, err := filepath.Abs("../../..")
+	const postgresAlias = "postgres"
+	testNetwork, err := network.New(ctx)
+	testcontainers.CleanupNetwork(t, testNetwork)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("create API test network: %v", err)
 	}
+	databaseConfig := startPostgres(t, ctx, network.WithNetwork([]string{postgresAlias}, testNetwork))
+	_, provider := newMigrationProvider(t, databaseConfig)
+	migrateUp(t, ctx, provider)
+
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:5432/%s?sslmode=disable",
+		postgresUser, postgresPassword, postgresAlias, postgresDatabase)
 	var buildLog bytes.Buffer
 	container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
 		ContainerRequest: testcontainers.ContainerRequest{
 			FromDockerfile: testcontainers.FromDockerfile{
-				Context:        root,
+				Context:        repositoryRoot(t),
 				Dockerfile:     "apps/api/Dockerfile",
 				BuildLogWriter: &buildLog,
 			},
-			Env:          map[string]string{"API_ADDR": "0.0.0.0:8080"},
+			Env: map[string]string{
+				"API_ADDR":     "0.0.0.0:8080",
+				"DATABASE_URL": dsn,
+			},
+			Networks:     []string{testNetwork.Name},
 			ExposedPorts: []string{port},
 			WaitingFor:   wait.ForHTTP(healthPath).WithPort(port).WithStartupTimeout(time.Minute),
 		},
