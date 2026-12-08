@@ -1,4 +1,4 @@
-// Package seed loads development catalog and merchandising data into PostgreSQL.
+// Package seed loads demo catalog and merchandising data into PostgreSQL.
 package seed
 
 import (
@@ -17,12 +17,13 @@ import (
 )
 
 const (
-	// The lock serializes two seeds against the same local database.
+	// The lock serializes seeds against the same database.
 	advisoryLockID    int64 = 0x454e454241534545
 	inventoryPerOffer int   = 3
 )
 
 var (
+	ErrCatalogNotEmpty     = errors.New("production seed requires an empty catalog")
 	demoInventoryNamespace = uuid.MustParse("aa593799-0bdf-44eb-a95f-d5755d4cb696")
 	demoSellers            = []struct {
 		seller snapshot.Seller
@@ -36,6 +37,18 @@ var (
 
 // Apply validates and loads the snapshot in one transaction on a migrated database.
 func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, cipher *keycipher.Cipher) error {
+	return apply(ctx, pool, data, cipher, false)
+}
+
+// ApplyProduction loads only a synthetic snapshot and refuses to modify an existing catalog.
+func ApplyProduction(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, cipher *keycipher.Cipher) error {
+	if data.Source != snapshot.Synthetic {
+		return errors.New("production seed accepts only synthetic catalog data")
+	}
+	return apply(ctx, pool, data, cipher, true)
+}
+
+func apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, cipher *keycipher.Cipher, emptyOnly bool) error {
 	if cipher == nil {
 		return errors.New("catalog seed requires key encryption")
 	}
@@ -45,6 +58,11 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, ciph
 	if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", advisoryLockID); err != nil {
 			return fmt.Errorf("lock seed transaction: %w", err)
+		}
+		if emptyOnly {
+			if err := requireEmptyCatalog(ctx, tx); err != nil {
+				return err
+			}
 		}
 		// Defer the unique position constraints to allow reordering existing rows.
 		if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL DEFERRED"); err != nil {
@@ -77,6 +95,26 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, ciph
 		return nil
 	}); err != nil {
 		return fmt.Errorf("seed PostgreSQL: %w", err)
+	}
+	return nil
+}
+
+func requireEmptyCatalog(ctx context.Context, tx pgx.Tx) error {
+	// Keep other writers out between the emptiness check and the transaction commit.
+	if _, err := tx.Exec(ctx, "LOCK TABLE catalog.products, catalog.sellers, catalog.offers, catalog.keys IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+		return fmt.Errorf("lock catalog for production seed: %w", err)
+	}
+	var populated bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (SELECT 1 FROM catalog.products)
+			OR EXISTS (SELECT 1 FROM catalog.sellers)
+			OR EXISTS (SELECT 1 FROM catalog.offers)
+			OR EXISTS (SELECT 1 FROM catalog.keys)
+	`).Scan(&populated); err != nil {
+		return fmt.Errorf("check production catalog: %w", err)
+	}
+	if populated {
+		return ErrCatalogNotEmpty
 	}
 	return nil
 }

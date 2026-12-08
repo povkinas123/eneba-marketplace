@@ -13,7 +13,7 @@ These are elapsed-time estimates for GitHub-hosted Linux runners, excluding queu
 | `moon` | Affected lint, formatting, type checks, unit and contrast tests, Go container integration tests, the PostgreSQL migration round trip, and builds including static Storybook | 1–3 min | 3–6 min |
 | `e2e` | Storybook axe in both themes, production images, Compose health checks, Chromium flows, and page axe | 1–2 min | 3–5 min |
 | `codegen-fresh` | Fresh OpenAPI, client types, sqlc output, and theme artifacts compared with tracked copies | 20–50 sec | 1–2 min |
-| `docs` | Markdown lint and formatting, offline link and ADR checks, and checker unit tests | 15–40 sec | 40–90 sec |
+| `docs` | Markdown lint and formatting, offline link and ADR checks, checker unit tests, and deployment orchestration tests | 15–40 sec | 40–90 sec |
 | `result` | Success of all four preceding jobs | Under 15 sec | Under 15 sec |
 
 The setup action caches Proto's pinned tools. The pnpm store cache is keyed by the tool pins and lockfile, and frozen installs reuse the downloaded packages. The Go cache uses the tool pins and module manifests to reuse downloaded modules and compiled packages. Docker BuildKit stores Go and web image layers separately. Manifest-first copies in the Dockerfiles keep dependency layers reusable after source edits. Moon also skips unaffected targets. The integration and browser tests still exercise live containers when scheduled. [CI workflow](../.github/workflows/ci.yml) · [Moon affected checks](https://moonrepo.dev/docs/guides/ci) · [Docker cache](https://docs.docker.com/build/cache/backends/gha/)
@@ -62,6 +62,10 @@ JSON
 ```
 
 Keep `result` unique among workflows. It runs after its dependencies finish and succeeds only when every prerequisite succeeds. Check that the repository permits squash merging. [GitHub branch protection API](https://docs.github.com/en/rest/branches/branch-protection) · [Required checks and skipped jobs](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+
+## Hosted releases
+
+The successful push run on `main` supplies the exact revision to the production release workflow. The release checks the current branch head before starting, verifies both hosts in order, and runs read-only Playwright smoke on the canonical origin. Preview releases follow successful PR CI for trusted same-repository branches. The [deployment runbook](deployment.md) covers the provider settings and first release.
 
 ## Dependency updates
 

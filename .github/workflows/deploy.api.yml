@@ -1,0 +1,76 @@
+name: Deploy production
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  production:
+    if: >-
+      vars.DEPLOY_PRODUCTION_ENABLED == 'true' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    concurrency:
+      group: eneba-production
+      queue: max
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEPLOY_SHA: ${{ github.event.workflow_run.head_sha }}
+      PRODUCTION_WEB_ORIGIN: ${{ vars.PRODUCTION_WEB_ORIGIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Deploy and verify the exact Render and Vercel revisions
+        id: deploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          RENDER_API_ORIGIN: ${{ vars.RENDER_API_ORIGIN }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_TEAM_ID: ${{ vars.VERCEL_TEAM_ID }}
+          VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID }}
+          VERCEL_PROJECT_NAME: ${{ vars.VERCEL_PROJECT_NAME }}
+        run: python3 scripts/deploy.py production
+      - if: steps.deploy.outputs.deployed == 'true'
+        uses: moonrepo/setup-toolchain@966619d7b96f9e64b8b672ae3e1f70dc3aeb6dfc # v0.6.5
+        with:
+          proto-version: "0.64.2"
+          auto-install: true
+      - name: Install Chromium and workspace dependencies
+        if: steps.deploy.outputs.deployed == 'true'
+        run: |
+          proto run pnpm -- install --frozen-lockfile
+          proto run pnpm -- --filter @eneba/e2e exec playwright install --with-deps chromium
+      - name: Smoke test the public storefront
+        id: smoke
+        if: steps.deploy.outputs.deployed == 'true'
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ vars.PRODUCTION_WEB_ORIGIN }}
+        run: proto run pnpm -- --filter @eneba/e2e exec playwright test tests/production.spec.ts --grep @smoke
+      - name: Verify the production revisions after smoke tests
+        id: verify
+        if: steps.deploy.outputs.deployed == 'true'
+        env:
+          RENDER_API_ORIGIN: ${{ vars.RENDER_API_ORIGIN }}
+          VERCEL_DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
+          RENDER_TRIGGERED_AT: ${{ steps.deploy.outputs.triggered_at }}
+        run: python3 scripts/deploy.py verify-production
+      - name: Record the release checks
+        if: always() && steps.deploy.outputs.deployed == 'true'
+        env:
+          VERCEL_DEPLOYMENT_ID: ${{ steps.deploy.outputs.deployment_id }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          printf '## Production release\n\n- Git revision `%s`\n- Vercel deployment `%s`\n- Browser smoke `%s`\n- Revision check after smoke `%s`\n' \
+            "$DEPLOY_SHA" "$VERCEL_DEPLOYMENT_ID" "$SMOKE_OUTCOME" "$VERIFY_OUTCOME" >> "$GITHUB_STEP_SUMMARY"

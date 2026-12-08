@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -9,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
 
 	"eneba.local/monorepo/apps/api/internal/platform/db"
@@ -16,15 +18,42 @@ import (
 )
 
 func migrateUp() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if os.Getenv("DATABASE_DIRECT_URL") != "" {
+		return migrateDirect(ctx)
+	}
+
 	config, err := db.LoadConfig()
 	if err != nil {
 		return err
 	}
+	return applyMigrations(ctx, config)
+}
+
+func migrateOnStart(ctx context.Context, enabled string) error {
+	switch enabled {
+	case "", "false":
+		return nil
+	case "true":
+		return migrateDirect(ctx)
+	default:
+		return errors.New("MIGRATE_ON_START must be true or false")
+	}
+}
+
+func migrateDirect(ctx context.Context) error {
+	config, err := db.LoadDirectConfig()
+	if err != nil {
+		return err
+	}
+	return applyMigrations(ctx, config)
+}
+
+func applyMigrations(ctx context.Context, config *pgxpool.Config) error {
 	conn := stdlib.OpenDB(*config.ConnConfig)
 	defer func() { _ = conn.Close() }()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 

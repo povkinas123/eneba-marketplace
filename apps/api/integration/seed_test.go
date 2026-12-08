@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -117,6 +118,65 @@ func TestSeedIdempotency(t *testing.T) {
 	t.Run("compare offers", func(t *testing.T) {
 		assertSeededOfferComparison(t, ctx, pool)
 	})
+}
+
+func TestProductionSeedRequiresEmptyCatalog(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	defer cancel()
+
+	config := startPostgres(t, ctx)
+	_, provider := newMigrationProvider(t, config)
+	migrateUp(t, ctx, provider)
+	pool, err := db.Open(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+
+	data := seedFixture()
+	cipher := catalogSeedCipher(t)
+	otherSource := data
+	otherSource.Source = snapshot.Eneba
+	if err := seed.ApplyProduction(ctx, pool, otherSource, cipher); err == nil {
+		t.Fatal("production seed accepted a non-synthetic snapshot")
+	}
+
+	results := make(chan error, 2)
+	for range 2 {
+		go func() { results <- seed.ApplyProduction(ctx, pool, data, cipher) }()
+	}
+	applied := 0
+	for range 2 {
+		switch err := <-results; {
+		case err == nil:
+			applied++
+		case errors.Is(err, seed.ErrCatalogNotEmpty):
+		default:
+			t.Fatalf("unexpected production seed error: %v", err)
+		}
+	}
+	if applied != 1 {
+		t.Fatalf("%d production seeds succeeded, want one", applied)
+	}
+	assertSeedCounts(t, ctx, pool)
+
+	var keyID uuid.UUID
+	var sealed []byte
+	if err := pool.QueryRow(ctx, "SELECT id, ciphertext FROM catalog.keys ORDER BY id LIMIT 1").Scan(&keyID, &sealed); err != nil {
+		t.Fatal(err)
+	}
+	if code, err := cipher.Open(keyID, sealed); err != nil || !strings.HasPrefix(code, "DEMO-CHECKOUT-") {
+		t.Fatal("production seed did not encrypt synthetic inventory with the configured key")
+	}
+
+	before := seededRows(t, ctx, pool)
+	data.Products[0].Name = "Attempted replacement"
+	if err := seed.ApplyProduction(ctx, pool, data, cipher); !errors.Is(err, seed.ErrCatalogNotEmpty) {
+		t.Fatalf("production seed on a populated catalog = %v, want refusal", err)
+	}
+	if after := seededRows(t, ctx, pool); !reflect.DeepEqual(after, before) {
+		t.Fatal("refused production seed changed persisted rows")
+	}
 }
 
 func assertLegacyInventoryUpgrade(t *testing.T, ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot, cipher *keycipher.Cipher) {

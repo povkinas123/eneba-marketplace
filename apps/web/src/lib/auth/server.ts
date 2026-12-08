@@ -4,6 +4,7 @@ import { APIError } from "better-auth/api";
 import { headers as nextHeaders } from "next/headers";
 import { after } from "next/server";
 import { cache } from "react";
+import { isCatalogPreview } from "../deployment";
 import { sendAuthEmail } from "../email/sender";
 import { createAuth } from "./config";
 
@@ -11,6 +12,9 @@ let auth: ReturnType<typeof createAuth> | undefined;
 export type AuthSession = ReturnType<typeof createAuth>["$Infer"]["Session"];
 
 export function getAuth() {
+  if (isCatalogPreview())
+    throw new Error("Auth is disabled in catalog previews");
+
   auth ??= createAuth({
     sendEmail(message) {
       after(async () => {
@@ -29,6 +33,8 @@ export function getAuth() {
 async function readAuthSession(
   requestHeaders?: Headers,
 ): Promise<AuthSession | null> {
+  if (isCatalogPreview()) return null;
+
   const headers = requestHeaders ?? (await nextHeaders());
   const session = await getAuth().api.getSession({ headers });
 
@@ -40,6 +46,8 @@ export const getAuthSession = cache(readAuthSession);
 export async function getApiToken(
   requestHeaders?: Headers,
 ): Promise<string | null> {
+  if (isCatalogPreview()) return null;
+
   const headers = requestHeaders ?? (await nextHeaders());
   try {
     const { token } = await getAuth().api.getToken({ headers });

@@ -48,6 +48,8 @@ tasks:
     command: pnpm exec vitest run
     inputs:
       - "src/**/*"
+      - "scripts/**/*"
+      - "tests/**/*"
       - "vitest.config.ts"
       - "tsconfig.json"
       - "package.json"

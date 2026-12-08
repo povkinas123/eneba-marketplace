@@ -1,4 +1,4 @@
-.PHONY: bootstrap dev up down logs migrate seed seed-account db-reset lint typecheck test \
+.PHONY: bootstrap dev up down logs migrate seed seed-account seed-production db-reset lint typecheck test \
 	test-integration migrations-check build generate generate-sqlc check-sqlc check-generated docs check smoke
 
 LOCAL_AUTH = ./scripts/with-local-auth.sh
@@ -16,6 +16,7 @@ dev:
 		docker compose up --detach --wait mailpit; \
 	fi
 	PORT="$${WEB_PORT:-3000}" \
+		API_ADDR="$${API_ADDR:-127.0.0.1:8080}" \
 		DATABASE_URL="$${DATABASE_URL:-postgres://eneba:eneba-local@127.0.0.1:$${POSTGRES_PORT:-5432}/eneba?sslmode=disable}" \
 		SITE_ORIGIN="$${SITE_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
 		AUTH_JWT_ISSUER="$${SITE_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
@@ -44,6 +45,9 @@ seed:
 
 seed-account:
 	$(LOCAL_ORDERS) proto run go -- -C apps/api run ./cmd/seed --account
+
+seed-production:
+	proto run go -- -C apps/api run ./cmd/seed --production
 
 db-reset:
 	@set -eu; \

@@ -2,6 +2,9 @@
   "name": "@eneba/web",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": "26.x"
+  },
   "dependencies": {
     "@eneba/api-client": "workspace:*",
     "@eneba/emails": "workspace:*",

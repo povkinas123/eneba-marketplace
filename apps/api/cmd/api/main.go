@@ -64,9 +64,14 @@ func run(args []string) error {
 }
 
 func serve() error {
+	startedAt := time.Now()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	addr, err := listenAddress(os.Getenv("API_ADDR"), os.Getenv("PORT"))
+	if err != nil {
+		return err
+	}
 	verifier, err := authn.New(ctx, authn.LoadConfig())
 	if err != nil {
 		return err
@@ -80,6 +85,9 @@ func serve() error {
 	}
 	config, err := db.LoadConfig()
 	if err != nil {
+		return err
+	}
+	if err := migrateOnStart(ctx, os.Getenv("MIGRATE_ON_START")); err != nil {
 		return err
 	}
 	startupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -112,10 +120,6 @@ func serve() error {
 		<-refreshDone
 	}()
 
-	addr := os.Getenv("API_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:8080"
-	}
 	orderStore := orders.NewStore(pool, orderCipher)
 	checkoutStore := checkout.NewStore(pool, provider, orderCipher, checkout.Transitions{
 		MarkFulfilled: orderStore.MarkFulfilled,
@@ -142,6 +146,7 @@ func serve() error {
 			ResolveProfile: account.NewStore(pool).ResolveProfile,
 		}, checkoutRoutes,
 	)
+	httpapi.RegisterDeploymentHealth(router, os.Getenv("RENDER_GIT_COMMIT"), startedAt)
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           router,

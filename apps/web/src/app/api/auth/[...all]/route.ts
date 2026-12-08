@@ -5,6 +5,7 @@ import {
 import { authOrigin, githubCredentials } from "@/lib/auth/config";
 import { parseDisplayName } from "@/lib/auth/profile-name";
 import { getAuth, getAuthSession } from "@/lib/auth/server";
+import { isCatalogPreview } from "@/lib/deployment";
 import { parseUuid } from "@/lib/uuid";
 
 const authPath = "/api/auth";
@@ -111,6 +112,12 @@ function genericSuccess(headers: Headers) {
 }
 
 async function handle(request: Request) {
+  if (isCatalogPreview())
+    return new Response(null, {
+      status: 404,
+      headers: headersWithoutSecrets(),
+    });
+
   const path = new URL(request.url).pathname.slice(authPath.length);
   const githubEnabled = githubCredentials() !== null;
   const allowed =

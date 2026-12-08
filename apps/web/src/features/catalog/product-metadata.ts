@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Metadata } from "next";
+import { isCatalogPreview } from "@/lib/deployment";
 import { productPath } from "@/lib/product-path";
 import type { ProductDetail, ProductOffer } from "./catalog-types";
 
@@ -38,6 +39,8 @@ export function productMetadata(product: ProductDetail): Metadata {
   const title = product.name + " | Eneba Marketplace";
   const description =
     product.description ?? "Compare seller offers for " + product.name + ".";
+  if (isCatalogPreview()) return { title, description };
+
   const url = productUrl(product);
   const images = productImages(product);
 

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: eneba-api
+    runtime: docker
+    plan: free
+    branch: main
+    autoDeployTrigger: "off"
+    dockerfilePath: ./apps/api/Dockerfile
+    dockerContext: .
+    healthCheckPath: /healthz
+    envVars:
+      - key: MIGRATE_ON_START
+        value: "true"
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_DIRECT_URL
+        sync: false
+      - key: SITE_ORIGIN
+        sync: false
+      - key: WEB_INTERNAL_ORIGIN
+        sync: false
+      - key: ORDER_KEYS_SECRET
+        sync: false
+      - key: EMAIL_HMAC_SECRET
+        sync: false

@@ -3,7 +3,7 @@ import {
   createAuthenticatedServerApiClient,
   createServerApiClient,
 } from "@/lib/api/server";
-
+import { isCatalogPreview } from "@/lib/deployment";
 import { parseUuid } from "@/lib/uuid";
 
 const headers = { "Cache-Control": "no-store" };
@@ -35,6 +35,9 @@ export async function GET(
   const isCart = path.length === 1 && path[0] === "cart";
   const attemptId =
     path.length === 2 && path[0] === "checkout" ? parseUuid(path[1]) : null;
+  if ((isCart || attemptId) && isCatalogPreview())
+    return problem(404, "Not Found");
+
   if (
     !isHealth &&
     !isCatalogFacets &&
