@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"eneba.local/monorepo/apps/api/internal/features/catalog"
 	"eneba.local/monorepo/apps/api/internal/features/home"
 	"eneba.local/monorepo/apps/api/internal/features/home/blocks/bestsellers"
 	"eneba.local/monorepo/apps/api/internal/httpapi"
@@ -84,7 +85,7 @@ func serve() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
-	router, _ := httpapi.New(home.NewService(pool))
+	router, _ := httpapi.New(home.NewService(pool), catalog.NewStore(pool))
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           router,
@@ -108,7 +109,7 @@ func serve() error {
 }
 
 func exportOpenAPI(output string) error {
-	_, spec := httpapi.New(nil)
+	_, spec := httpapi.New(nil, nil)
 	data, err := json.MarshalIndent(spec, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode OpenAPI: %w", err)

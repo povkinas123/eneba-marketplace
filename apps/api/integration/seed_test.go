@@ -113,6 +113,7 @@ func seedFixture() snapshot.Snapshot {
 			{
 				Slug: "demo-game", Name: "Demo Game", Kind: "game", Platform: "Steam",
 				Regions: []snapshot.Region{{Code: "global", Name: "Global"}},
+				Genres:  []snapshot.Genre{{Code: "action", Name: "Action"}},
 			},
 			{
 				Slug: "demo-card", Name: "Demo Card", Kind: "gift_card", Platform: "Xbox",
@@ -163,6 +164,7 @@ func assertSeedCounts(t *testing.T, ctx context.Context, pool *pgxpool.Pool) {
 	t.Helper()
 	for table, want := range map[string]int{
 		"catalog.products": 2, "catalog.sellers": 4, "catalog.offers": 7, "catalog.keys": 21,
+		"catalog.product_regions": 2, "catalog.product_genres": 1,
 		"home.sections": 2, "home.section_products": 3, "home.banners": 2,
 		"home.home_blocks": 5, "home.new_releases": 1,
 	} {
@@ -178,6 +180,7 @@ func seededRows(t *testing.T, ctx context.Context, pool *pgxpool.Pool) map[strin
 	data := make(map[string]string)
 	for _, table := range []string{
 		"catalog.products", "catalog.sellers", "catalog.offers", "catalog.keys",
+		"catalog.product_regions", "catalog.product_genres",
 		"home.sections", "home.section_products", "home.banners",
 		"home.home_blocks", "home.new_releases",
 	} {

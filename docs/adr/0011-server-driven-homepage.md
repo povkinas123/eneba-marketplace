@@ -20,4 +20,4 @@ A frontend layout would require a web deployment for merchandising changes. A si
 
 ## Consequences
 
-Database layout edits take effect on the next request. Payload updates follow the block revalidation interval, and bestseller ranks also follow the refresh schedule. A new block type needs both a Go provider and a renderer. An older web deployment skips an unknown descriptor while continuing to render the supported blocks. [Development guide](../development.md#homepage-smoke-tests)
+Database layout edits take effect on the next request. Payload updates follow the block revalidation interval, and bestseller ranks also follow the refresh schedule. A new block type needs both a Go provider and a renderer. An older web deployment skips an unknown descriptor while continuing to render the supported blocks. [Development guide](../development.md#homepage-and-store-smoke-tests)

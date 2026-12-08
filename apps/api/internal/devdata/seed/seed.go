@@ -78,25 +78,67 @@ func Apply(ctx context.Context, pool *pgxpool.Pool, data snapshot.Snapshot) erro
 func upsertProducts(ctx context.Context, tx pgx.Tx, products []snapshot.Product) (map[string]uuid.UUID, error) {
 	ids := make(map[string]uuid.UUID, len(products))
 	for _, product := range products {
-		regions := make([]string, 0, len(product.Regions))
+		regionCodes := make([]string, 0, len(product.Regions))
+		regionLabels := make([]string, 0, len(product.Regions))
 		for _, region := range product.Regions {
-			regions = append(regions, region.Name)
+			regionCodes = append(regionCodes, region.Code)
+			regionLabels = append(regionLabels, region.Name)
 		}
 		var id uuid.UUID
 		err := tx.QueryRow(ctx, `
-			INSERT INTO catalog.products (slug, name, platform, region, image_url, active)
-			VALUES ($1, $2, $3, $4, $5, true)
+			INSERT INTO catalog.products (slug, name, platform, region, image_url, kind, active)
+			VALUES ($1, $2, $3, $4, $5, $6, true)
 			ON CONFLICT (slug) DO UPDATE SET
 				name = EXCLUDED.name, platform = EXCLUDED.platform, region = EXCLUDED.region,
-				image_url = EXCLUDED.image_url, active = EXCLUDED.active
+				image_url = EXCLUDED.image_url, kind = EXCLUDED.kind, active = EXCLUDED.active
 			RETURNING id
-		`, product.Slug, product.Name, product.Platform, strings.Join(regions, ", "), product.ImageURL).Scan(&id)
+		`, product.Slug, product.Name, product.Platform, strings.Join(regionLabels, ", "), product.ImageURL, product.Kind).Scan(&id)
 		if err != nil {
 			return nil, fmt.Errorf("upsert product %q: %w", product.Slug, err)
+		}
+		if err := upsertProductRegions(ctx, tx, id, regionCodes, regionLabels); err != nil {
+			return nil, fmt.Errorf("upsert regions for %q: %w", product.Slug, err)
+		}
+		if len(product.Genres) > 0 {
+			if err := upsertProductGenres(ctx, tx, id, product.Genres); err != nil {
+				return nil, fmt.Errorf("upsert genres for %q: %w", product.Slug, err)
+			}
 		}
 		ids[product.Slug] = id
 	}
 	return ids, nil
+}
+
+func upsertProductRegions(ctx context.Context, tx pgx.Tx, id uuid.UUID, codes, labels []string) error {
+	_, err := tx.Exec(ctx, `
+		WITH removed AS (
+			DELETE FROM catalog.product_regions
+			WHERE product_id = $1 AND NOT (code = ANY($2::text[]))
+		)
+		INSERT INTO catalog.product_regions (product_id, code, label)
+		SELECT $1, code, label FROM unnest($2::text[], $3::text[]) AS region(code, label)
+		ON CONFLICT (product_id, code) DO UPDATE SET label = EXCLUDED.label
+	`, id, codes, labels)
+	return err
+}
+
+func upsertProductGenres(ctx context.Context, tx pgx.Tx, id uuid.UUID, genres []snapshot.Genre) error {
+	codes := make([]string, 0, len(genres))
+	labels := make([]string, 0, len(genres))
+	for _, genre := range genres {
+		codes = append(codes, genre.Code)
+		labels = append(labels, genre.Name)
+	}
+	_, err := tx.Exec(ctx, `
+		WITH removed AS (
+			DELETE FROM catalog.product_genres
+			WHERE product_id = $1 AND NOT (code = ANY($2::text[]))
+		)
+		INSERT INTO catalog.product_genres (product_id, code, label)
+		SELECT $1, code, label FROM unnest($2::text[], $3::text[]) AS genre(code, label)
+		ON CONFLICT (product_id, code) DO UPDATE SET label = EXCLUDED.label
+	`, id, codes, labels)
+	return err
 }
 
 func upsertOffers(ctx context.Context, tx pgx.Tx, data snapshot.Snapshot, products map[string]uuid.UUID) error {

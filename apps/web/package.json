@@ -7,6 +7,7 @@
     "@repo/components": "workspace:*",
     "client-only": "catalog:",
     "next": "catalog:",
+    "nuqs": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
     "server-only": "catalog:"

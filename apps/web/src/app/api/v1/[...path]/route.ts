@@ -22,20 +22,31 @@ export async function GET(
 ) {
   const { path } = await context.params;
 
-  if (path.length !== 1 || path[0] !== "healthz") {
+  const isHealth = path.length === 1 && path[0] === "healthz";
+  const isCatalogFacets =
+    path.length === 2 && path[0] === "products" && path[1] === "facets";
+  if (!isHealth && !isCatalogFacets) {
     return problem(404, "Not Found");
   }
 
   try {
-    const { data, response } = await createServerApiClient().GET(
-      "/v1/healthz",
-      {
-        signal: request.signal,
-      },
-    );
+    const api = createServerApiClient();
+    const { data, error, response } = isHealth
+      ? await api.GET("/v1/healthz", { signal: request.signal })
+      : await api.GET("/v1/products/facets", {
+          signal: request.signal,
+          // Keep repeat keys and invalid values intact for Huma validation.
+          querySerializer: () => new URL(request.url).searchParams.toString(),
+        });
 
     if (response.ok && data) {
       return Response.json(data, { headers });
+    }
+    if (isCatalogFacets && response.status === 422 && error) {
+      return Response.json(error, {
+        status: response.status,
+        headers: { ...headers, "Content-Type": "application/problem+json" },
+      });
     }
 
     return problem(502, "Bad Gateway");

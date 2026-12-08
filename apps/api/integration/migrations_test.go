@@ -64,6 +64,8 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 	for _, table := range []string{
 		"account.profiles",
 		"catalog.products",
+		"catalog.product_regions",
+		"catalog.product_genres",
 		"catalog.sellers",
 		"catalog.offers",
 		"catalog.keys",

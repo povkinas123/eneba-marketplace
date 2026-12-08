@@ -1,10 +1,12 @@
 "use client";
 
 import { Checkbox as BaseCheckbox } from "@base-ui/react/checkbox";
+import { useId } from "react";
 import { cn } from "./cn";
 
 export type CheckboxProps = {
   label: string;
+  count?: number;
   checked?: boolean;
   defaultChecked?: boolean;
   onCheckedChange?: (checked: boolean) => void;
@@ -15,7 +17,8 @@ export type CheckboxProps = {
   className?: string;
 };
 
-export function Checkbox({ label, className, ...props }: CheckboxProps) {
+export function Checkbox({ label, count, className, ...props }: CheckboxProps) {
+  const countId = useId();
   return (
     <label
       className={cn(
@@ -26,6 +29,8 @@ export function Checkbox({ label, className, ...props }: CheckboxProps) {
     >
       <BaseCheckbox.Root
         {...props}
+        aria-label={count === undefined ? undefined : label}
+        aria-describedby={count === undefined ? undefined : countId}
         className="grid size-5 shrink-0 place-items-center rounded-control border border-control bg-surface text-primary-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus data-checked:bg-primary data-indeterminate:bg-primary"
       >
         <BaseCheckbox.Indicator className="group grid place-items-center">
@@ -40,6 +45,15 @@ export function Checkbox({ label, className, ...props }: CheckboxProps) {
         </BaseCheckbox.Indicator>
       </BaseCheckbox.Root>
       {label}
+      {count !== undefined && (
+        <span
+          id={countId}
+          className="ml-auto shrink-0 text-caption text-muted tabular-nums"
+        >
+          {count}
+          <span className="sr-only"> matches</span>
+        </span>
+      )}
     </label>
   );
 }

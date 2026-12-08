@@ -121,6 +121,14 @@ A provider failure returns a sanitized `503` and logs the block type on Go. If w
 
 The Bestsellers provider reads 30-day quantities from placed and fulfilled orders in a materialized view, then checks the live catalog for an available offer. The API refreshes the view concurrently at startup and every five minutes under a database advisory lock. A refresh failure keeps the last committed view and the next tick retries. [Server-driven blocks ADR](adr/0011-server-driven-homepage.md)
 
+## Store catalog
+
+The store route reads `GET /v1/products` on the Next.js server using the typed Go client. The URL carries repeated platform, region, genre, and type filters, inclusive price bounds in euro cents, sort, and page. Pagination and committed filter changes render the new page through the same server path. Products, totals, and initial facets share one PostgreSQL snapshot.
+
+An active product stays in the catalog when sold out. Price comes from its cheapest active offer with an available key. A price bound requires an available price. Facet counts combine filters with OR inside a dimension and AND across dimensions, then omit each facet's own selection when counting it. Price limits reflect the other filters.
+
+The browser uses `GET /api/v1/products/facets` to preview counts while the price slider moves. The proxy dispatches to Go's typed `GET /v1/products/facets` operation. The draft stays local until release or keyboard commit, when the new URL triggers a server render. The product listing is available only through the server-to-Go path. [Store catalog ADR](adr/0012-store-catalog.md)
+
 ## Health request paths
 
 | Caller | Path |
