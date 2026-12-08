@@ -1,5 +1,8 @@
 import type { components } from "@eneba/api-client";
-import { createServerApiClient } from "@/lib/api/server";
+import {
+  createAuthenticatedServerApiClient,
+  createServerApiClient,
+} from "@/lib/api/server";
 
 const headers = { "Cache-Control": "no-store" };
 
@@ -27,11 +30,24 @@ export async function GET(
     path.length === 2 && path[0] === "products" && path[1] === "facets";
   const isSearchSuggest =
     path.length === 2 && path[0] === "search" && path[1] === "suggest";
-  if (!isHealth && !isCatalogFacets && !isSearchSuggest) {
+  const isCart = path.length === 1 && path[0] === "cart";
+  if (!isHealth && !isCatalogFacets && !isSearchSuggest && !isCart) {
     return problem(404, "Not Found");
   }
 
   try {
+    if (isCart) {
+      const api = await createAuthenticatedServerApiClient(request.headers);
+      if (!api) return problem(401, "Sign in to access your cart");
+      const { data, response } = await api.GET("/v1/cart", {
+        signal: request.signal,
+      });
+      if (data) return Response.json(data, { headers });
+      if (response.status === 401)
+        return problem(401, "Sign in to access your cart");
+      return problem(503, "Cart data is unavailable");
+    }
+
     const api = createServerApiClient();
     const searchParams = new URL(request.url).searchParams;
     const queryOptions = {

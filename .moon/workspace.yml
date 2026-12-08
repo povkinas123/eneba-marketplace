@@ -6,6 +6,7 @@ projects:
   api: apps/api
   api-client: packages/api-client
   components: packages/components
+  emails: packages/emails
   e2e: e2e
   eslint-config: packages/eslint-config
   prettier-config: packages/prettier-config

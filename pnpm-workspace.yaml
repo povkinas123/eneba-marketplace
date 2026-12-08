@@ -4,6 +4,15 @@ packages:
   - packages/*
 
 catalog:
+  "@types/nodemailer": 8.0.2
+  "@types/pg": 8.23.1
+  auth: 1.7.30
+  better-auth: 1.7.30
+  kysely: 0.29.9
+  nodemailer: 10.6.4
+  pg: 8.23.1
+  react-email: 6.11.19
+  resend: 6.42.0
   "@axe-core/playwright": 4.14.1
   "@base-ui/react": 1.9.0
   "@playwright/test": 1.65.2

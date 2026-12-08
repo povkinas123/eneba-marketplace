@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { CartProvider } from "@/features/cart";
 import { CartLink } from "@/features/cart/cart-link";
 import { SearchInput } from "@/features/search/search-input";
+import { AccountNavigation } from "./account-navigation";
 import "./globals.css";
 
 const brand = { label: "Eneba Marketplace", href: "/" };
@@ -22,7 +23,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             brand={brand}
             links={[{ label: "Store", href: "/store" }]}
             search={<SearchInput />}
-            actions={<CartLink />}
+            actions={
+              <>
+                <AccountNavigation />
+                <CartLink />
+              </>
+            }
           />
           {children}
           <Footer

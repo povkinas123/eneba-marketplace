@@ -43,6 +43,7 @@ Supply local overrides in the process environment or an ignored Next.js local en
 | Variable | Purpose |
 | --- | --- |
 | `SITE_ORIGIN` | Public origin for Better Auth, Go's JWT issuer, and email links. |
+| `AUTH_CLIENT_IP_HEADER` | Optional client IP header overwritten by the trusted ingress. Direct local access shares per-route limits. |
 | `AUTH_JWKS_URL` | Go's JWKS URL. Compose uses `http://web:3000/api/auth/jwks`. |
 | `WEB_INTERNAL_ORIGIN` | Next.js origin used by the Go email caller. |
 | `EMAIL_PROVIDER` | `smtp` locally and `resend` for deployed email. |

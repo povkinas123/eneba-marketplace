@@ -110,7 +110,7 @@ jobs:
             web.cache-to=type=gha,scope=eneba-web,mode=max
       - name: Wait for healthy Compose services
         id: compose
-        run: docker compose up --no-build --wait --wait-timeout 120
+        run: ./scripts/with-local-auth.sh docker compose up --no-build --wait --wait-timeout 120
       - name: Seed the browser test database
         run: make seed
       - name: Run browser and accessibility tests

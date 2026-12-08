@@ -1,0 +1,21 @@
+$schema: https://moonrepo.dev/schemas/project.json
+language: typescript
+layer: library
+dependsOn:
+  - components
+  - id: eslint-config
+    scope: development
+  - id: tsconfig
+    scope: development
+
+tasks:
+  test:
+    command: pnpm exec vitest run
+    inputs:
+      - "src/**/*"
+      - "/packages/components/src/theme-tokens.ts"
+      - "package.json"
+      - "tsconfig.json"
+      - "/.prototools"
+      - "/pnpm-workspace.yaml"
+      - "/pnpm-lock.yaml"

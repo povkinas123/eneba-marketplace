@@ -1,13 +1,14 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { quoteCart, updateLine } from "./actions";
+import { mergeGuestCart, quoteCart, updateLine } from "./actions";
 import { CartProvider, useCart } from "./cart-provider";
 import type { CartActionResult, CartIntent } from "./cart-types";
 import { guestCartKey, parseGuestCart } from "./guest-cart";
 
 vi.mock("./actions", () => ({
   addToCart: vi.fn(),
+  mergeGuestCart: vi.fn(),
   quoteCart: vi.fn(),
   removeLine: vi.fn(),
   updateLine: vi.fn(),
@@ -62,7 +63,10 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 describe("cart provider", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   beforeEach(() => {
     vi.resetAllMocks();
@@ -142,5 +146,59 @@ describe("cart provider", () => {
     expect(
       parseGuestCart(window.localStorage.getItem(guestCartKey))?.lines,
     ).toEqual([updatedLine]);
+  });
+
+  it("clears an acknowledged snapshot before repricing, even if the quote fails", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ lines: [] })));
+    vi.mocked(mergeGuestCart).mockResolvedValue({
+      status: "merged",
+      lines: [savedLine],
+    });
+    let snapshotDuringQuote: string | null | undefined;
+    vi.mocked(quoteCart).mockImplementation(() => {
+      snapshotDuringQuote = localStorage.getItem(guestCartKey);
+      return Promise.reject(new Error("Quote service unavailable"));
+    });
+    const { result } = renderHook(useCart, { wrapper });
+
+    await act(async () => {
+      await result.current.mergeForUser("account-user");
+    });
+
+    expect(quoteCart).toHaveBeenCalledWith([savedLine]);
+    expect(snapshotDuringQuote).toBeNull();
+    expect(result.current.lines).toEqual([savedLine]);
+    expect(result.current.pendingGuestLines).toHaveLength(0);
+  });
+
+  it("keeps a snapshot changed by another tab while the merge is in flight", async () => {
+    vi.stubGlobal("fetch", () => Promise.resolve(Response.json({ lines: [] })));
+    const pending =
+      Promise.withResolvers<Awaited<ReturnType<typeof mergeGuestCart>>>();
+    vi.mocked(mergeGuestCart).mockReturnValueOnce(pending.promise);
+    vi.mocked(quoteCart).mockResolvedValue({
+      status: "error",
+      message: "Quote unavailable",
+    });
+    const { result } = renderHook(useCart, { wrapper });
+    let merge: ReturnType<typeof result.current.mergeForUser> | undefined;
+    act(() => {
+      merge = result.current.mergeForUser("account-user");
+    });
+    await waitFor(() => {
+      expect(mergeGuestCart).toHaveBeenCalled();
+    });
+
+    const changed = { ...savedLine, quantity: 2 };
+    await act(async () => {
+      storeLine(changed);
+      pending.resolve({ status: "merged", lines: [savedLine] });
+      expect(await merge).toMatchObject({ status: "conflict" });
+    });
+
+    expect(result.current.lines).toEqual([savedLine]);
+    expect(parseGuestCart(localStorage.getItem(guestCartKey))?.lines).toEqual([
+      changed,
+    ]);
   });
 });

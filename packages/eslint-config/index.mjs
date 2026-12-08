@@ -36,8 +36,13 @@ export function nextConfig(root) {
         },
         "boundaries/root-path": root,
         "boundaries/flag-as-external": {
-          customSourcePatterns: ["@eneba/api-client", "@repo/components/**"],
+          customSourcePatterns: [
+            "@eneba/api-client",
+            "@eneba/emails/**",
+            "@repo/components/**",
+          ],
         },
+        "boundaries/files": [{ pattern: "src/proxy.ts", category: "app" }],
         "boundaries/elements": [
           { type: "app", pattern: "src/app", partialMatch: false },
           { type: "lib", pattern: "src/lib", partialMatch: false },
@@ -57,6 +62,10 @@ export function nextConfig(root) {
           {
             default: "disallow",
             policies: [
+              {
+                from: { file: { categories: "app" } },
+                allow: { to: { element: { type: "lib" } } },
+              },
               {
                 from: { element: { type: "app" } },
                 allow: { to: { element: { type: ["app", "feature", "lib"] } } },

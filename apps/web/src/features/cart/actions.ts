@@ -1,15 +1,23 @@
 "use server";
 
-import { updateTag } from "next/cache";
-import { createServerApiClient } from "@/lib/api/server";
-import { resolveCartSession, type CartSession } from "./cart-session";
+import {
+  createAuthenticatedServerApiClient,
+  createServerApiClient,
+} from "@/lib/api/server";
+import { getAuthSession } from "@/lib/auth/server";
 import type {
   CartActionResult,
   CartChange,
   CartIntent,
+  CartMergeResult,
   UpdateCartLine,
 } from "./cart-types";
-import { buildCartSelection, parseCartLines, parseOfferId } from "./guest-cart";
+import {
+  buildCartSelection,
+  parseCartLines,
+  parseGuestCart,
+  parseOfferId,
+} from "./guest-cart";
 
 type CartSelection = {
   source: "guest" | "account";
@@ -23,10 +31,6 @@ function cartFailure(status: number) {
   if (status === 404) return "This offer is no longer available.";
   if (status === 422) return "This selection exceeds the cart limits.";
   return unavailable;
-}
-
-function cartTag(session: CartSession) {
-  return "cart:" + session.profileId;
 }
 
 function withBaselines(
@@ -109,16 +113,10 @@ export async function quoteCart(
   if (!lines) return { status: "error", message: "This cart is invalid." };
 
   try {
-    const session = await resolveCartSession();
-    if (!session) return await priceCart({ source: "guest", lines });
+    const api = await createAuthenticatedServerApiClient();
+    if (!api) return await priceCart({ source: "guest", lines });
 
-    const api = createServerApiClient({
-      tags: [cartTag(session)],
-      revalidate: 60,
-    });
-    const { data, response } = await api.GET("/v1/cart", {
-      headers: { authorization: session.authorization },
-    });
+    const { data, response } = await api.GET("/v1/cart");
     return data
       ? await priceCart({
           source: "account",
@@ -131,7 +129,9 @@ export async function quoteCart(
 }
 
 async function changeAccountCart(
-  session: CartSession,
+  api: NonNullable<
+    Awaited<ReturnType<typeof createAuthenticatedServerApiClient>>
+  >,
   current: CartIntent[],
   change: CartChange,
 ): Promise<CartActionResult> {
@@ -140,18 +140,14 @@ async function changeAccountCart(
   );
   if (!offerId) return { status: "error", message: "This offer is invalid." };
 
-  const options = { headers: { authorization: session.authorization } };
   const params = { path: { offerId } };
-  const api = createServerApiClient();
   if (change.kind === "remove") {
     const { data, response } = await api.DELETE("/v1/cart/items/{offerId}", {
-      ...options,
       params,
     });
     if (!data)
       return { status: "error", message: cartFailure(response.status) };
 
-    updateTag(cartTag(session));
     return priceCart({
       source: "account",
       lines: withBaselines(data.lines, current),
@@ -165,20 +161,17 @@ async function changeAccountCart(
   const { data, response } =
     change.kind === "add"
       ? await api.POST("/v1/cart/items", {
-          ...options,
           body: {
             offer_id: offerId,
             quantity: line.quantity,
           },
         })
       : await api.PUT("/v1/cart/items/{offerId}", {
-          ...options,
           params,
           body: { quantity: line.quantity },
         });
   if (!data) return { status: "error", message: cartFailure(response.status) };
 
-  updateTag(cartTag(session));
   const previous = current.some((item) => item.offerId === offerId)
     ? current
     : [...current, line];
@@ -191,13 +184,25 @@ async function changeAccountCart(
 async function mutateCart(
   current: readonly CartIntent[],
   change: CartChange,
+  expectedUserId?: string | null,
 ): Promise<CartActionResult> {
   const lines = parseCartLines(current);
   if (!lines) return { status: "error", message: "This cart is invalid." };
 
   try {
-    const session = await resolveCartSession();
-    if (session) return await changeAccountCart(session, lines, change);
+    if (expectedUserId !== undefined) {
+      const session = await getAuthSession();
+      if ((session?.user.id ?? null) !== expectedUserId) {
+        return { status: "error", message: "Your session changed. Try again." };
+      }
+    }
+    const api =
+      expectedUserId === null
+        ? null
+        : await createAuthenticatedServerApiClient();
+    if (api) return await changeAccountCart(api, lines, change);
+    if (expectedUserId)
+      return { status: "error", message: "Sign in again to update your cart." };
 
     const result = buildCartSelection(lines, change);
     return "error" in result
@@ -211,20 +216,79 @@ async function mutateCart(
 export async function addToCart(
   current: readonly CartIntent[],
   line: CartIntent,
+  expectedUserId?: string | null,
 ) {
-  return mutateCart(current, { kind: "add", line });
+  return mutateCart(current, { kind: "add", line }, expectedUserId);
 }
 
 export async function updateLine(
   current: readonly CartIntent[],
   line: UpdateCartLine,
+  expectedUserId?: string | null,
 ) {
-  return mutateCart(current, { kind: "update", line });
+  return mutateCart(current, { kind: "update", line }, expectedUserId);
 }
 
 export async function removeLine(
   current: readonly CartIntent[],
   offerId: string,
+  expectedUserId?: string | null,
 ) {
-  return mutateCart(current, { kind: "remove", offerId });
+  return mutateCart(current, { kind: "remove", offerId }, expectedUserId);
+}
+
+export async function mergeGuestCart(
+  snapshot: string,
+  expectedUserId: string,
+): Promise<CartMergeResult> {
+  const guest =
+    typeof snapshot === "string" && snapshot.length <= 8192
+      ? parseGuestCart(snapshot)
+      : null;
+  if (!guest?.lines.length)
+    return { status: "rejected", message: "This guest cart is invalid." };
+
+  try {
+    const session = await getAuthSession();
+    if (session?.user.id !== expectedUserId) {
+      return { status: "retry", message: "Sign in again to merge your cart." };
+    }
+    const api = await createAuthenticatedServerApiClient();
+    if (!api)
+      return { status: "retry", message: "Sign in again to merge your cart." };
+
+    const { data, response } = await api.POST("/v1/cart/merge", {
+      body: {
+        guest_cart_id: guest.id,
+        lines: guest.lines.map(({ offerId, quantity }) => ({
+          offer_id: offerId,
+          quantity,
+        })),
+      },
+    });
+    if (data) {
+      return {
+        status: "merged",
+        lines: withBaselines(data.lines, guest.lines),
+      };
+    }
+    if (response.status === 409) {
+      return {
+        status: "conflict",
+        message:
+          "A previous version of this guest cart was added. Review your account cart before adding these items again.",
+      };
+    }
+    if (response.status === 404 || response.status === 422) {
+      const preview = await priceCart({ source: "guest", lines: guest.lines });
+      return {
+        status: "rejected",
+        message: cartFailure(response.status),
+        guestQuote: preview.status === "ok" ? preview.quote : undefined,
+      };
+    }
+    return { status: "retry", message: cartFailure(response.status) };
+  } catch {
+    return { status: "retry", message: unavailable };
+  }
 }

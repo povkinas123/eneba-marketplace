@@ -14,12 +14,14 @@ import (
 	"syscall"
 	"time"
 
+	"eneba.local/monorepo/apps/api/internal/features/account"
 	"eneba.local/monorepo/apps/api/internal/features/cart"
 	"eneba.local/monorepo/apps/api/internal/features/catalog"
 	"eneba.local/monorepo/apps/api/internal/features/home"
 	"eneba.local/monorepo/apps/api/internal/features/home/blocks/bestsellers"
 	"eneba.local/monorepo/apps/api/internal/features/search"
 	"eneba.local/monorepo/apps/api/internal/httpapi"
+	"eneba.local/monorepo/apps/api/internal/platform/authn"
 	"eneba.local/monorepo/apps/api/internal/platform/db"
 )
 
@@ -61,6 +63,10 @@ func serve() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	verifier, err := authn.New(ctx, authn.LoadConfig())
+	if err != nil {
+		return err
+	}
 	config, err := db.LoadConfig()
 	if err != nil {
 		return err
@@ -87,7 +93,13 @@ func serve() error {
 	if addr == "" {
 		addr = "127.0.0.1:8080"
 	}
-	router, _ := httpapi.New(home.NewService(pool), catalog.NewStore(pool), search.NewStore(pool), cart.NewStore(pool))
+	router, _ := httpapi.New(
+		home.NewService(pool), catalog.NewStore(pool), search.NewStore(pool), cart.NewStore(pool),
+		httpapi.Authentication{
+			VerifyToken:    verifier.Verify,
+			ResolveProfile: account.NewStore(pool).ResolveProfile,
+		},
+	)
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           router,
@@ -111,7 +123,7 @@ func serve() error {
 }
 
 func exportOpenAPI(output string) error {
-	_, spec := httpapi.New(nil, nil, nil, nil)
+	_, spec := httpapi.New(nil, nil, nil, nil, httpapi.Authentication{})
 	data, err := json.MarshalIndent(spec, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode OpenAPI: %w", err)

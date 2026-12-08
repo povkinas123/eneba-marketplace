@@ -42,6 +42,7 @@ func TestMigrationCycle(t *testing.T) {
 	assertMarketplaceSchema(t, ctx, connection, true)
 	assertSearchDocument(t, ctx, connection)
 	assertMarketplaceConstraints(t, ctx, connection)
+	assertAuthProfileLink(t, ctx, connection)
 	assertProductDetailsCycle(t, ctx, connection, provider)
 
 	if _, err := provider.DownTo(ctx, 0); err != nil {
@@ -72,7 +73,7 @@ func assertProductDetailsCycle(t *testing.T, ctx context.Context, connection *sq
 		}
 	}
 	assertLegacyProduct()
-	if _, err := provider.Down(ctx); err != nil {
+	if _, err := provider.DownTo(ctx, 5); err != nil {
 		t.Fatalf("roll back product details migration: %v", err)
 	}
 	var galleryPresent bool
@@ -122,6 +123,12 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 
 	for _, relation := range []string{
 		"account.profiles",
+		`auth."user"`,
+		"auth.session",
+		"auth.account",
+		"auth.verification",
+		"auth.jwks",
+		`auth."rateLimit"`,
 		"catalog.products",
 		"catalog.product_regions",
 		"catalog.product_genres",
@@ -132,6 +139,7 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 		"catalog.keys",
 		"cart.carts",
 		"cart.items",
+		"cart.guest_merges",
 		"checkout.attempts",
 		"orders.orders",
 		"orders.items",
@@ -156,7 +164,7 @@ func assertMarketplaceSchema(t *testing.T, ctx context.Context, connection *sql.
 		var schemas int
 		err := connection.QueryRowContext(ctx, `
 			SELECT count(*) FROM pg_namespace
-			WHERE nspname IN ('account', 'catalog', 'cart', 'checkout', 'orders', 'home')
+			WHERE nspname IN ('account', 'auth', 'catalog', 'cart', 'checkout', 'orders', 'home')
 		`).Scan(&schemas)
 		if err != nil {
 			t.Fatalf("check application schemas after rollback: %v", err)
@@ -208,5 +216,45 @@ func assertMarketplaceConstraints(t *testing.T, ctx context.Context, connection 
 	`)
 	if !errors.As(err, &postgresError) || postgresError.Code != "23503" {
 		t.Errorf("guest checkout error = %v, want foreign key violation", err)
+	}
+}
+
+func assertAuthProfileLink(t *testing.T, ctx context.Context, connection *sql.DB) {
+	t.Helper()
+
+	var profileID string
+	err := connection.QueryRowContext(ctx, `
+		WITH auth_user AS (
+			INSERT INTO auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+			VALUES (gen_random_uuid(), 'Linked Buyer', 'linked@example.test', true, now(), now())
+			RETURNING id
+		)
+		INSERT INTO account.profiles (auth_user_id)
+		SELECT id FROM auth_user
+		RETURNING id
+	`).Scan(&profileID)
+	if err != nil {
+		t.Fatalf("insert linked profile: %v", err)
+	}
+
+	_, err = connection.ExecContext(ctx, `
+		INSERT INTO account.profiles (auth_user_id)
+		SELECT auth_user_id FROM account.profiles WHERE id = $1
+	`, profileID)
+	var postgresError *pgconn.PgError
+	if !errors.As(err, &postgresError) || postgresError.Code != "23505" {
+		t.Fatalf("duplicate profile for auth user = %v, want unique violation", err)
+	}
+
+	if _, err := connection.ExecContext(ctx, `
+		DELETE FROM auth."user" WHERE email = 'linked@example.test'
+	`); err != nil {
+		t.Fatalf("delete auth identity: %v", err)
+	}
+	var unlinked bool
+	if err := connection.QueryRowContext(ctx, `
+		SELECT auth_user_id IS NULL FROM account.profiles WHERE id = $1
+	`, profileID).Scan(&unlinked); err != nil || !unlinked {
+		t.Fatalf("profile after auth identity deletion = %t, %v; want an unlinked profile", unlinked, err)
 	}
 }

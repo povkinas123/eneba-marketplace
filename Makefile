@@ -1,6 +1,7 @@
 .PHONY: bootstrap dev up down logs migrate seed db-reset lint typecheck test \
 	test-integration migrations-check build generate generate-sqlc check-sqlc check-generated docs check smoke
 
+LOCAL_AUTH = ./scripts/with-local-auth.sh
 SQLC = proto run go -- -C apps/api run github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 
 bootstrap:
@@ -10,10 +11,20 @@ bootstrap:
 
 dev:
 	@if [ -z "$$DATABASE_URL" ]; then $(MAKE) migrate; fi
-	proto run moon -- run web:dev api:dev
+	@if [ -z "$$SMTP_HOST" ] && [ "$${EMAIL_PROVIDER:-smtp}" = "smtp" ]; then \
+		docker compose up --detach --wait mailpit; \
+	fi
+	PORT="$${WEB_PORT:-3000}" \
+		DATABASE_URL="$${DATABASE_URL:-postgres://eneba:eneba-local@127.0.0.1:$${POSTGRES_PORT:-5432}/eneba?sslmode=disable}" \
+		SITE_ORIGIN="$${SITE_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
+		AUTH_JWT_ISSUER="$${SITE_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
+		WEB_INTERNAL_ORIGIN="$${WEB_INTERNAL_ORIGIN:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
+		EMAIL_PROVIDER="$${EMAIL_PROVIDER:-smtp}" EMAIL_FROM="$${EMAIL_FROM:-no-reply@eneba.test}" \
+		SMTP_HOST="$${SMTP_HOST:-127.0.0.1}" SMTP_PORT="$${SMTP_PORT:-$${MAILPIT_SMTP_PORT:-1025}}" \
+		$(LOCAL_AUTH) proto run moon -- run web:dev api:dev
 
 up:
-	docker compose up --build --wait
+	$(LOCAL_AUTH) docker compose up --build --wait
 
 down:
 	docker compose down
@@ -43,7 +54,7 @@ typecheck:
 	proto run moon -- run :typecheck
 
 test:
-	proto run moon -- run web:test api:test components:test
+	proto run moon -- run web:test api:test components:test emails:test
 
 test-integration:
 	proto run moon -- run api:test-integration api:migrations-check
@@ -78,4 +89,6 @@ check:
 	$(MAKE) docs
 
 smoke:
-	proto run moon -- run --base HEAD --head HEAD web:smoke
+	PLAYWRIGHT_BASE_URL="$${PLAYWRIGHT_BASE_URL:-http://127.0.0.1:$${WEB_PORT:-3000}}" \
+		MAILPIT_BASE_URL="$${MAILPIT_BASE_URL:-http://127.0.0.1:$${MAILPIT_WEB_PORT:-8025}}" \
+		$(LOCAL_AUTH) proto run moon -- run --base HEAD --head HEAD web:smoke

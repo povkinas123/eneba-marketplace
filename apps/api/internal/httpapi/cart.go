@@ -18,14 +18,10 @@ type cartService interface {
 	AddItem(context.Context, uuid.UUID, cart.Selection) ([]cart.Selection, error)
 	UpdateItem(context.Context, uuid.UUID, cart.Selection) ([]cart.Selection, error)
 	RemoveItem(context.Context, uuid.UUID, uuid.UUID) ([]cart.Selection, error)
+	MergeGuest(context.Context, uuid.UUID, uuid.UUID, []cart.Selection) ([]cart.Selection, error)
 }
 
 type cartProfileKey struct{}
-
-// WithCartProfile is the server-side seam for middleware with a verified profile.
-func WithCartProfile(ctx context.Context, profileID uuid.UUID) context.Context {
-	return context.WithValue(ctx, cartProfileKey{}, profileID)
-}
 
 func cartProfile(ctx context.Context) uuid.UUID {
 	id, _ := ctx.Value(cartProfileKey{}).(uuid.UUID)
@@ -45,6 +41,13 @@ type CartQuoteRequestLine struct {
 type cartQuoteInput struct {
 	Body struct {
 		Lines []CartQuoteRequestLine `json:"lines" maxItems:"50" nullable:"false"`
+	}
+}
+
+type cartMergeGuestInput struct {
+	Body struct {
+		GuestCartID string          `json:"guest_cart_id" format:"uuid"`
+		Lines       []CartSelection `json:"lines" minItems:"1" maxItems:"50" nullable:"false"`
 	}
 }
 
@@ -119,7 +122,7 @@ type cartSelectionsOutput struct {
 	Body CartSelections
 }
 
-func registerCart(api huma.API, service cartService) {
+func registerCart(api huma.API, service cartService, auth Authentication) {
 	huma.Post(api, "/v1/cart/quote", func(ctx context.Context, input *cartQuoteInput) (*cartQuoteOutput, error) {
 		if service == nil {
 			return nil, cartUnavailable()
@@ -139,7 +142,27 @@ func registerCart(api huma.API, service cartService) {
 			return nil, cartError(ctx, err)
 		}
 		return &cartQuoteOutput{Body: cartQuote(quote)}, nil
-	}, cartOperation(api, "quoteCart", "Quote cart selections", false))
+	}, cartOperation(api, auth, "quoteCart", "Quote cart selections", false))
+
+	huma.Post(api, "/v1/cart/merge", func(ctx context.Context, input *cartMergeGuestInput) (*cartSelectionsOutput, error) {
+		if service == nil {
+			return nil, cartUnavailable()
+		}
+		guestID, err := uuid.Parse(input.Body.GuestCartID)
+		if err != nil || guestID == uuid.Nil {
+			return nil, huma.Error422UnprocessableEntity("A guest cart ID must be a nonzero UUID")
+		}
+		lines := make([]cart.Selection, 0, len(input.Body.Lines))
+		for _, line := range input.Body.Lines {
+			selection, err := parseCartSelection(line.OfferID, line.Quantity)
+			if err != nil {
+				return nil, err
+			}
+			lines = append(lines, selection)
+		}
+		selections, err := service.MergeGuest(ctx, cartProfile(ctx), guestID, lines)
+		return cartSelections(ctx, selections, err)
+	}, cartOperation(api, auth, "mergeGuestCart", "Merge guest cart selections", true, http.StatusConflict, http.StatusNotFound))
 
 	huma.Get(api, "/v1/cart", func(ctx context.Context, _ *struct{}) (*cartSelectionsOutput, error) {
 		if service == nil {
@@ -147,7 +170,7 @@ func registerCart(api huma.API, service cartService) {
 		}
 		selections, err := service.Selections(ctx, cartProfile(ctx))
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, "getCart", "Get active cart selections", true))
+	}, cartOperation(api, auth, "getCart", "Get active cart selections", true))
 
 	huma.Post(api, "/v1/cart/items", func(ctx context.Context, input *cartAddItemInput) (*cartSelectionsOutput, error) {
 		if service == nil {
@@ -159,7 +182,7 @@ func registerCart(api huma.API, service cartService) {
 		}
 		selections, err := service.AddItem(ctx, cartProfile(ctx), selection)
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, "addCartItem", "Add to a cart selection", true, http.StatusNotFound))
+	}, cartOperation(api, auth, "addCartItem", "Add to a cart selection", true, http.StatusNotFound))
 
 	huma.Put(api, "/v1/cart/items/{offerId}", func(ctx context.Context, input *cartUpdateItemInput) (*cartSelectionsOutput, error) {
 		if service == nil {
@@ -171,7 +194,7 @@ func registerCart(api huma.API, service cartService) {
 		}
 		selections, err := service.UpdateItem(ctx, cartProfile(ctx), selection)
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, "updateCartItem", "Set an absolute cart quantity", true, http.StatusNotFound))
+	}, cartOperation(api, auth, "updateCartItem", "Set an absolute cart quantity", true, http.StatusNotFound))
 
 	huma.Delete(api, "/v1/cart/items/{offerId}", func(ctx context.Context, input *cartItemPath) (*cartSelectionsOutput, error) {
 		if service == nil {
@@ -183,28 +206,23 @@ func registerCart(api huma.API, service cartService) {
 		}
 		selections, err := service.RemoveItem(ctx, cartProfile(ctx), id)
 		return cartSelections(ctx, selections, err)
-	}, cartOperation(api, "removeCartItem", "Remove a cart selection", true))
+	}, cartOperation(api, auth, "removeCartItem", "Remove a cart selection", true))
 }
 
-func cartOperation(api huma.API, id, summary string, authenticated bool, extraErrors ...int) func(*huma.Operation) {
+func cartOperation(api huma.API, auth Authentication, id, summary string, authenticated bool, extraErrors ...int) func(*huma.Operation) {
 	return func(op *huma.Operation) {
 		op.OperationID = id
 		op.Summary = summary
 		op.RejectUnknownQueryParameters = true
 		op.Errors = append([]int{http.StatusUnprocessableEntity, http.StatusServiceUnavailable}, extraErrors...)
-		if authenticated {
-			op.Errors = append(op.Errors, http.StatusUnauthorized)
-		}
 		op.Middlewares = append(op.Middlewares, func(ctx huma.Context, next func(huma.Context)) {
 			ctx.SetHeader("Cache-Control", "no-store")
-			if authenticated && cartProfile(ctx.Context()) == uuid.Nil {
-				if err := huma.WriteErr(api, ctx, http.StatusUnauthorized, "Sign in to access your cart"); err != nil {
-					slog.ErrorContext(ctx.Context(), "Write cart authorization error", "error", err)
-				}
-				return
-			}
 			next(ctx)
 		})
+		if authenticated {
+			auth.protect(api, op)
+			op.Middlewares = append(op.Middlewares, auth.cartProfileMiddleware(api))
+		}
 	}
 }
 
@@ -229,6 +247,8 @@ func cartError(ctx context.Context, err error) error {
 		return huma.Error401Unauthorized("Sign in to access your cart")
 	case errors.Is(err, cart.ErrOfferNotFound):
 		return huma.Error404NotFound("Offer not found")
+	case errors.Is(err, cart.ErrGuestMergeConflict):
+		return huma.Error409Conflict(err.Error())
 	default:
 		slog.ErrorContext(ctx, "Cart operation failed", "error", err)
 		return cartUnavailable()

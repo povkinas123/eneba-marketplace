@@ -1,0 +1,110 @@
+import { authOrigin, githubCredentials } from "@/lib/auth/config";
+import { getAuth } from "@/lib/auth/server";
+
+const authPath = "/api/auth";
+const readRoutes = new Set(["/get-session", "/jwks", "/verify-email"]);
+const writeRoutes = new Set([
+  "/request-password-reset",
+  "/reset-password",
+  "/send-verification-email",
+  "/sign-in/email",
+  "/sign-out",
+  "/sign-up/email",
+]);
+
+function headersWithoutSecrets(response?: Response) {
+  const headers = new Headers(response?.headers);
+  headers.set("Cache-Control", "no-store");
+  headers.set("Referrer-Policy", "no-referrer");
+  headers.delete("Set-Auth-JWT");
+  return headers;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function isSameOriginWrite(request: Request) {
+  const origin = request.headers.get("origin");
+  return (
+    origin === authOrigin() ||
+    // Referrer-Policy no-referrer can cause a browser to send an opaque Origin.
+    (origin === "null" &&
+      request.headers.get("sec-fetch-site") === "same-origin")
+  );
+}
+
+function genericSuccess(headers: Headers) {
+  headers.delete("Content-Length");
+  return Response.json({ status: true }, { headers });
+}
+
+async function handle(request: Request) {
+  const path = new URL(request.url).pathname.slice(authPath.length);
+  const githubEnabled = githubCredentials() !== null;
+  const allowed =
+    request.method === "GET"
+      ? readRoutes.has(path) ||
+        /^\/reset-password\/[^/]+$/u.test(path) ||
+        (githubEnabled && path === "/callback/github")
+      : writeRoutes.has(path) || (githubEnabled && path === "/sign-in/social");
+
+  if (!allowed) {
+    return new Response(null, {
+      status: 404,
+      headers: headersWithoutSecrets(),
+    });
+  }
+
+  if (request.method === "POST" && !isSameOriginWrite(request)) {
+    return Response.json(
+      { code: "INVALID_ORIGIN", message: "Invalid origin" },
+      { status: 403, headers: headersWithoutSecrets() },
+    );
+  }
+
+  const response = await getAuth().handler(request);
+  const headers = headersWithoutSecrets(response);
+  const isJson = headers.get("content-type")?.includes("application/json");
+  if (
+    isJson &&
+    path === "/send-verification-email" &&
+    response.status === 400
+  ) {
+    const data: unknown = await response.clone().json();
+    if (
+      isRecord(data) &&
+      (data.code === "EMAIL_MISMATCH" || data.code === "EMAIL_ALREADY_VERIFIED")
+    ) {
+      return genericSuccess(headers);
+    }
+  }
+
+  if (!response.ok || !isJson) {
+    return new Response(response.body, { status: response.status, headers });
+  }
+
+  switch (path) {
+    case "/sign-up/email":
+    case "/request-password-reset":
+    case "/send-verification-email":
+      return genericSuccess(headers);
+    case "/get-session":
+    case "/sign-in/email":
+    case "/sign-in/social": {
+      const data: unknown = await response.json();
+      if (isRecord(data)) {
+        delete data.token;
+        if (isRecord(data.session)) delete data.session.token;
+      }
+
+      headers.delete("Content-Length");
+      return Response.json(data, { status: response.status, headers });
+    }
+    default:
+      return new Response(response.body, { status: response.status, headers });
+  }
+}
+
+export const GET = handle;
+export const POST = handle;

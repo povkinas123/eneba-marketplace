@@ -49,3 +49,16 @@ ON CONFLICT (cart_id, offer_id) DO UPDATE SET quantity = excluded.quantity;
 
 -- name: RemoveCartItem :exec
 DELETE FROM cart.items WHERE cart_id = $1 AND offer_id = $2;
+
+-- name: GetGuestMergeFingerprint :one
+SELECT selection_fingerprint FROM cart.guest_merges
+WHERE profile_id = $1 AND guest_cart_id = $2;
+
+-- name: RecordGuestMerge :exec
+INSERT INTO cart.guest_merges (profile_id, guest_cart_id, selection_fingerprint)
+VALUES ($1, $2, $3);
+
+-- name: ListMergeOfferIDs :many
+SELECT id FROM catalog.offers
+WHERE id = ANY(sqlc.arg(offer_ids)::uuid[])
+FOR KEY SHARE;

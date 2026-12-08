@@ -9,7 +9,7 @@ import (
 )
 
 func TestHealth(t *testing.T) {
-	router, spec := New(nil, nil, nil, nil)
+	router, spec := New(nil, nil, nil, nil, Authentication{})
 	response := httptest.NewRecorder()
 	router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/v1/healthz", nil))
 
@@ -37,7 +37,7 @@ func TestHealth(t *testing.T) {
 }
 
 func TestSchemaRoutesAreDisabled(t *testing.T) {
-	router, _ := New(nil, nil, nil, nil)
+	router, _ := New(nil, nil, nil, nil, Authentication{})
 	for _, path := range []string{"/openapi.json", "/openapi.yaml", "/docs", "/schemas/HealthStatus.json"} {
 		response := httptest.NewRecorder()
 		router.ServeHTTP(response, httptest.NewRequest(http.MethodGet, path, nil))

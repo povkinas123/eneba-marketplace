@@ -22,6 +22,16 @@ services:
       interval: 3s
       timeout: 2s
       retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.34.1@sha256:1c0beb8db617aa61841cfcbb166529a6c246f606059038e3b0bf08d609fbfb3d
+    ports:
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8025/readyz"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
   migrate:
     image: ${COMPOSE_PROJECT_NAME}-api
     pull_policy: never
@@ -43,6 +53,11 @@ services:
     environment:
       <<: *database-environment
       API_ADDR: 0.0.0.0:8080
+      AUTH_JWT_ISSUER: ${SITE_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-eneba-api}
+      AUTH_JWKS_URL: http://web:3000/api/auth/jwks
+      WEB_INTERNAL_ORIGIN: http://web:3000
+      EMAIL_HMAC_SECRET: ${EMAIL_HMAC_SECRET:-}
     healthcheck:
       test: [CMD, wget, -q, -O, /dev/null, "http://127.0.0.1:8080/v1/healthz"]
       interval: 3s
@@ -55,9 +70,22 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      mailpit:
+        condition: service_healthy
     environment:
+      <<: *database-environment
       API_ORIGIN: http://api:8080
       SITE_ORIGIN: ${SITE_ORIGIN:-http://127.0.0.1:${WEB_PORT:-3000}}
+      BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+      AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-eneba-api}
+      AUTH_CLIENT_IP_HEADER: ${AUTH_CLIENT_IP_HEADER:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      EMAIL_PROVIDER: smtp
+      EMAIL_FROM: ${EMAIL_FROM:-no-reply@eneba.test}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      EMAIL_HMAC_SECRET: ${EMAIL_HMAC_SECRET:-}
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     healthcheck:

@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"eneba.local/monorepo/apps/api/internal/features/account"
 	"eneba.local/monorepo/apps/api/internal/features/cart"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -149,6 +150,117 @@ func TestCartStore(t *testing.T) {
 			t.Fatalf("concurrent cart quantity = %v, %v", items, err)
 		}
 	})
+
+	t.Run("maps an authenticated account to one separate cart profile", func(t *testing.T) {
+		user := uuid.New()
+		ctx := t.Context()
+		if _, err := pool.Exec(ctx, `
+			INSERT INTO auth."user" (id, name, email, "emailVerified", "createdAt", "updatedAt")
+			VALUES ($1, 'Cart Buyer', 'cart-buyer@example.test', true, now(), now())
+		`, user); err != nil {
+			t.Fatal(err)
+		}
+		profiles := account.NewStore(pool)
+		const requests = 8
+		resolved := make(chan uuid.UUID, requests)
+		var work sync.WaitGroup
+		for range requests {
+			work.Go(func() {
+				profile, err := profiles.ResolveProfile(ctx, user)
+				if err != nil {
+					t.Errorf("resolve profile: %v", err)
+				}
+				resolved <- profile
+			})
+		}
+		work.Wait()
+		close(resolved)
+		var want uuid.UUID
+		for id := range resolved {
+			if id == uuid.Nil || id == user || (want != uuid.Nil && want != id) {
+				t.Fatalf("resolved profile %s for user %s, expected a single distinct profile %s", id, user, want)
+			}
+			want = id
+		}
+		if _, err := profiles.ResolveProfile(ctx, uuid.New()); !errors.Is(err, account.ErrAuthUserNotFound) {
+			t.Fatalf("resolve missing auth user = %v, want ErrAuthUserNotFound", err)
+		}
+	})
+
+	t.Run("merges quantities atomically and recognizes concurrent and reordered retries", func(t *testing.T) {
+		buyer, other, guest := cartProfileID(t, pool), cartProfileID(t, pool), uuid.New()
+		ctx := t.Context()
+		if _, err := store.AddItem(ctx, buyer, cart.Selection{OfferID: stocked, Quantity: 2}); err != nil {
+			t.Fatal(err)
+		}
+		lines := []cart.Selection{{OfferID: stocked, Quantity: 3}, {OfferID: inactiveOffer, Quantity: 1}}
+		const requests = 8
+		results := make(chan error, requests)
+		var work sync.WaitGroup
+		for range requests {
+			work.Go(func() {
+				_, err := store.MergeGuest(ctx, buyer, guest, lines)
+				results <- err
+			})
+		}
+		work.Wait()
+		close(results)
+		for err := range results {
+			if err != nil {
+				t.Fatalf("merge or retry failed: %v", err)
+			}
+		}
+
+		items, err := store.MergeGuest(ctx, buyer, guest, []cart.Selection{lines[1], lines[0]})
+		if err != nil || !reflect.DeepEqual(cartQuantities(items), map[uuid.UUID]int32{stocked: 5, inactiveOffer: 1}) {
+			t.Fatalf("repeated merge = %v, %v", items, err)
+		}
+		if _, err := store.MergeGuest(ctx, buyer, guest, lines[:1]); !errors.Is(err, cart.ErrGuestMergeConflict) {
+			t.Fatalf("changed replay = %v, want ErrGuestMergeConflict", err)
+		}
+		items, err = store.MergeGuest(ctx, other, guest, lines[:1])
+		if err != nil || !reflect.DeepEqual(items, lines[:1]) {
+			t.Fatalf("separate profile merge = %v, %v", items, err)
+		}
+	})
+
+	t.Run("rejects a merge with excess quantities or missing offers without storing a receipt", func(t *testing.T) {
+		buyer, guest := cartProfileID(t, pool), uuid.New()
+		ctx := t.Context()
+		original := cart.Selection{OfferID: stocked, Quantity: cart.MaxQuantity}
+		if _, err := store.AddItem(ctx, buyer, original); err != nil {
+			t.Fatal(err)
+		}
+		for _, test := range []struct {
+			line cart.Selection
+			want error
+		}{
+			{cart.Selection{OfferID: stocked, Quantity: 1}, cart.ErrCartLimit},
+			{cart.Selection{OfferID: uuid.New(), Quantity: 1}, cart.ErrOfferNotFound},
+		} {
+			lines := []cart.Selection{{OfferID: soldOut, Quantity: 1}, test.line}
+			if _, err := store.MergeGuest(ctx, buyer, guest, lines); !errors.Is(err, test.want) {
+				t.Fatalf("invalid merge = %v, want %v", err, test.want)
+			}
+			items, err := store.Selections(ctx, buyer)
+			if err != nil || !reflect.DeepEqual(items, []cart.Selection{original}) {
+				t.Fatalf("invalid merge changed cart to %v, %v", items, err)
+			}
+		}
+		items, err := store.MergeGuest(ctx, buyer, guest, []cart.Selection{{OfferID: soldOut, Quantity: 1}})
+		if err != nil || !reflect.DeepEqual(cartQuantities(items), map[uuid.UUID]int32{stocked: cart.MaxQuantity, soldOut: 1}) {
+			t.Fatalf("corrected merge = %v, %v", items, err)
+		}
+	})
+
+}
+
+func cartQuantities(items []cart.Selection) map[uuid.UUID]int32 {
+	quantities := make(map[uuid.UUID]int32, len(items))
+	for _, item := range items {
+		quantities[item.OfferID] = item.Quantity
+	}
+	return quantities
 }
 
 func cartProfileID(t *testing.T, pool *pgxpool.Pool) uuid.UUID {
