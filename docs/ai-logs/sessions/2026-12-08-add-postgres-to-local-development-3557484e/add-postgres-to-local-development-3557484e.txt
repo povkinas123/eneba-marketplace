@@ -1,0 +1,309 @@
+Add Postgres to local development
+
+Codex session ID: 01a254a3-89fb-7de0-94b4-410d3557484e
+Started: 2026-12-08T09:52:13.565+02:00
+Status: Active chat
+
+--- User | 2026-12-08T09:52:14.824+02:00 ---
+
+Add Postgres to local development and integrate it with the Go API (pgx, sqlc,\
+goose). Branch: feat/04-postgres.\
+\
+Plan:\
+\- the compose postgres service (pinned digest, healthcheck, init.sql with pg_trgm,\
+&#x20; unaccent and citext)\
+\- internal/platform/db (pgx pool, config) and goose migrations embedded from\
+&#x20; internal/platform/migrations\
+\- the full initial schema as SQL, shown in the plan: tables, keys, constraints, checks,\
+&#x20; indexes\
+\- sqlc.yaml with one entry per feature, plus a first catalog query, its store and an\
+&#x20; integration test on testcontainers-go\
+\- the migrations-check task (up -> down -> up), make migrate and make db-reset\
+\
+Explain each modelling decision I could be asked about: money as integer cents, key status\
+plus reserved_until, why home is its own schema, and how the better-auth tables will slot\
+in once auth is added. Add a mermaid ER diagram to docs/architecture.md and write ADR 0009.
+Update local `main` from GitHub to `f78fcf0` before creating `feat/04-postgres`
+
+
+--- Assistant update | 2026-12-08T09:52:16.137+02:00 ---
+
+I’ll inspect the repo, its database conventions, and the requested base commit before drafting the schema and implementation plan.
+
+--- Assistant update | 2026-12-08T09:54:27.703+02:00 ---
+
+The local clone lacks `f78fcf0`, and GitHub rejected both HTTPS and SSH authentication. I’ll keep that commit as a hard prerequisite for implementation. The plan will cover the marketplace core and enable only the catalog entry in sqlc, as agreed.
+
+--- Assistant update | 2026-12-08T09:57:14.844+02:00 ---
+
+The schema now assumes EUR, guest carts, and signed-in checkout. I’ll validate the migration SQL and catalog query in an isolated container before putting them in the plan.
+
+--- Assistant plan | 2026-12-08T10:00:24.391+02:00 ---
+
+# Local PostgreSQL and Go API integration
+
+## Summary
+
+Add PostgreSQL to local development, give the Go API a pgx connection pool, manage the schema with embedded Goose migrations, and generate the first catalog read with sqlc. The initial schema covers the marketplace core in EUR, supports guest carts, and requires a profile for checkout.
+
+**Branch prerequisite.** Local `main` is at `42d796a`. The clone lacks `f78fcf0`, and GitHub rejected HTTPS and SSH authentication. Once authenticated access is available, fetch `origin/main`, verify that `f78fcf0` is on its history and is a fast-forward from local `main`, and advance local `main` to exactly `f78fcf0`. Create and attach the `feat/04-postgres` worktree from that commit, then open a draft PR. Read the API guide and confirm the ADR index on the fetched base before editing.
+
+## Implementation
+
+- **Compose and initialization.** Add a `postgres` service using the multi-architecture pin `postgres:18.7-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35`. Mount `postgres_data` at `/var/lib/postgresql`, publish `127.0.0.1:${POSTGRES_PORT:-5432}:5432`, and use disposable local database credentials. Mount `init.sql` read-only under `/docker-entrypoint-initdb.d` and probe readiness over TCP with `pg_isready` so the image’s socket-only initialization cannot pass the health check. [Official PostgreSQL image](https://hub.docker.com/_/postgres)
+- **API and migration lifecycle.** In `internal/platform/db`, parse `DATABASE_URL` with a loopback development default that honors `POSTGRES_PORT`. Return sanitized configuration errors. Open and ping a pgx v5.12.0 pool with a five-second startup deadline, then close it after HTTP shutdown. Keep `/v1/healthz` as the existing liveness endpoint and keep OpenAPI export database-independent. Embed `*.sql` in `internal/platform/migrations`. Implement `api migrate up` with Goose v3.30.2, a short-lived pgx `database/sql` connection, and a PostgreSQL session advisory lock. Compose runs that command in a one-shot `migrate` service after Postgres is healthy. API startup depends on its successful exit. The two services share the API image tagged `${COMPOSE_PROJECT_NAME}-api`, matching the existing CI image tag. [Goose provider](https://pressly.github.io/goose/documentation/provider/)
+- **Make targets.** `make migrate` starts and waits for Compose Postgres, builds the API image, and runs the migration service once. `make dev` runs `make migrate` before starting the host apps when `DATABASE_URL` is unset. `make db-reset` stops the current Compose project, resolves and removes its `postgres_data` volume if present, then runs `make migrate`. It leaves a freshly migrated database running. Document the data loss, how to restart the app services, and how to select a separate project and ports.
+- **sqlc and the catalog store.** Use sqlc v1.31.1 and `pgx/v5` generation. Enable `catalog` in `apps/api/sqlc.yaml` and provide ready-to-enable commented entries for `home`, `search`, `cart`, `checkout`, `orders`, `account`, and `auth`. Keep SQL and generated code inside the owning feature. Point sqlc at the Goose migration directory and add `make generate-sqlc` plus `sqlc diff` to the existing generated-file check. Expose `catalog.NewStore(pool)` and `Store.GetActiveProductBySlug(ctx, slug) (Product, error)`. Return a domain `Product` with a UUID and optional image URL, map `pgx.ErrNoRows` to `catalog.ErrProductNotFound`, and propagate other database errors. [sqlc migration support](https://docs.sqlc.dev/en/latest/howto/ddl.html)
+
+`init.sql`
+
+```sql
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS unaccent WITH SCHEMA public;
+CREATE EXTENSION IF NOT EXISTS citext WITH SCHEMA public;
+```
+
+First catalog query
+
+```sql
+-- name: GetActiveProductBySlug :one
+SELECT id, slug, name, platform, region, image_url
+FROM catalog.products
+WHERE slug = $1 AND active;
+```
+
+## Initial Goose migration
+
+`00001_initial_marketplace.sql`
+
+```sql
+-- +goose Up
+CREATE SCHEMA account;
+CREATE SCHEMA catalog;
+CREATE SCHEMA cart;
+CREATE SCHEMA checkout;
+CREATE SCHEMA orders;
+CREATE SCHEMA home;
+
+CREATE TABLE account.profiles (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    display_name text CHECK (btrim(display_name) <> ''),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE catalog.products (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    name text NOT NULL CHECK (btrim(name) <> ''),
+    platform text NOT NULL CHECK (btrim(platform) <> ''),
+    region text NOT NULL CHECK (btrim(region) <> ''),
+    image_url text,
+    active boolean NOT NULL DEFAULT true,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX products_active_name_trgm_idx ON catalog.products
+    USING gin (name public.gin_trgm_ops) WHERE active;
+
+CREATE TABLE catalog.sellers (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    name text NOT NULL CHECK (btrim(name) <> '')
+);
+
+CREATE TABLE catalog.offers (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    product_id uuid NOT NULL REFERENCES catalog.products (id),
+    seller_id uuid NOT NULL REFERENCES catalog.sellers (id),
+    price_cents bigint NOT NULL CHECK (price_cents >= 0),
+    active boolean NOT NULL DEFAULT true,
+    UNIQUE (product_id, seller_id)
+);
+
+CREATE INDEX offers_seller_idx ON catalog.offers (seller_id);
+CREATE INDEX offers_active_product_price_idx ON catalog.offers (product_id, price_cents, id) WHERE active;
+
+CREATE TABLE cart.carts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    profile_id uuid REFERENCES account.profiles (id),
+    guest_token_hash bytea UNIQUE CHECK (octet_length(guest_token_hash) = 32),
+    status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'checked_out', 'abandoned')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT carts_one_owner CHECK ((profile_id IS NULL) <> (guest_token_hash IS NULL)),
+    UNIQUE (id, profile_id)
+);
+
+CREATE INDEX carts_profile_idx ON cart.carts (profile_id) WHERE profile_id IS NOT NULL;
+CREATE UNIQUE INDEX carts_one_active_per_profile_idx ON cart.carts (profile_id)
+    WHERE status = 'active' AND profile_id IS NOT NULL;
+
+CREATE TABLE cart.items (
+    cart_id uuid NOT NULL REFERENCES cart.carts (id) ON DELETE CASCADE,
+    offer_id uuid NOT NULL REFERENCES catalog.offers (id),
+    quantity integer NOT NULL CHECK (quantity > 0),
+    PRIMARY KEY (cart_id, offer_id)
+);
+
+CREATE INDEX cart_items_offer_idx ON cart.items (offer_id);
+
+CREATE TABLE checkout.attempts (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    cart_id uuid NOT NULL,
+    profile_id uuid NOT NULL,
+    idempotency_key text NOT NULL CHECK (btrim(idempotency_key) <> ''),
+    status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'completed', 'failed', 'cancelled')),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (cart_id, profile_id) REFERENCES cart.carts (id, profile_id),
+    UNIQUE (cart_id, idempotency_key)
+);
+
+CREATE UNIQUE INDEX attempts_one_pending_per_cart_idx ON checkout.attempts (cart_id) WHERE status = 'pending';
+CREATE INDEX attempts_profile_history_idx ON checkout.attempts (profile_id, created_at DESC, id);
+
+CREATE TABLE orders.orders (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    checkout_attempt_id uuid NOT NULL UNIQUE REFERENCES checkout.attempts (id),
+    status text NOT NULL DEFAULT 'placed' CHECK (status IN ('placed', 'fulfilled', 'cancelled')),
+    total_cents bigint NOT NULL CHECK (total_cents >= 0),
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE orders.items (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    order_id uuid NOT NULL REFERENCES orders.orders (id),
+    offer_id uuid NOT NULL REFERENCES catalog.offers (id),
+    product_name text NOT NULL CHECK (btrim(product_name) <> ''),
+    seller_name text NOT NULL CHECK (btrim(seller_name) <> ''),
+    quantity integer NOT NULL CHECK (quantity > 0),
+    unit_price_cents bigint NOT NULL CHECK (unit_price_cents >= 0),
+    UNIQUE (order_id, offer_id),
+    UNIQUE (id, offer_id)
+);
+
+CREATE INDEX order_items_offer_idx ON orders.items (offer_id);
+
+CREATE TABLE catalog.keys (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    offer_id uuid NOT NULL REFERENCES catalog.offers (id),
+    ciphertext bytea NOT NULL CHECK (octet_length(ciphertext) > 0),
+    status text NOT NULL DEFAULT 'available' CHECK (status IN ('available', 'reserved', 'sold')),
+    reserved_by_checkout_id uuid REFERENCES checkout.attempts (id),
+    reserved_until timestamptz,
+    order_item_id uuid,
+    FOREIGN KEY (order_item_id, offer_id) REFERENCES orders.items (id, offer_id),
+    CONSTRAINT keys_status_fields CHECK (
+        (status = 'available' AND reserved_by_checkout_id IS NULL AND reserved_until IS NULL AND order_item_id IS NULL)
+        OR (status = 'reserved' AND reserved_by_checkout_id IS NOT NULL AND reserved_until IS NOT NULL AND order_item_id IS NULL)
+        OR (status = 'sold' AND reserved_by_checkout_id IS NULL AND reserved_until IS NULL AND order_item_id IS NOT NULL)
+    )
+);
+
+CREATE INDEX keys_offer_idx ON catalog.keys (offer_id);
+CREATE INDEX keys_checkout_idx ON catalog.keys (reserved_by_checkout_id) WHERE reserved_by_checkout_id IS NOT NULL;
+CREATE INDEX keys_order_item_idx ON catalog.keys (order_item_id) WHERE order_item_id IS NOT NULL;
+CREATE INDEX keys_available_idx ON catalog.keys (offer_id, id) WHERE status = 'available';
+CREATE INDEX keys_reserved_expiry_idx ON catalog.keys (reserved_until, id) WHERE status = 'reserved';
+
+CREATE TABLE home.sections (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    slug text NOT NULL UNIQUE CHECK (slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'),
+    title text NOT NULL CHECK (btrim(title) <> ''),
+    position integer NOT NULL CHECK (position > 0),
+    active boolean NOT NULL DEFAULT true,
+    UNIQUE (position) DEFERRABLE INITIALLY IMMEDIATE
+);
+
+CREATE TABLE home.section_products (
+    section_id uuid NOT NULL REFERENCES home.sections (id) ON DELETE CASCADE,
+    product_id uuid NOT NULL REFERENCES catalog.products (id) ON DELETE CASCADE,
+    position integer NOT NULL CHECK (position > 0),
+    PRIMARY KEY (section_id, product_id),
+    UNIQUE (section_id, position) DEFERRABLE INITIALLY IMMEDIATE
+);
+
+CREATE INDEX section_products_product_idx ON home.section_products (product_id);
+
+-- +goose Down
+DROP TABLE home.section_products, home.sections;
+DROP TABLE catalog.keys;
+DROP TABLE orders.items, orders.orders;
+DROP TABLE checkout.attempts;
+DROP TABLE cart.items, cart.carts;
+DROP TABLE catalog.offers, catalog.sellers, catalog.products;
+DROP TABLE account.profiles;
+DROP SCHEMA home, orders, checkout, cart, catalog, account;
+```
+
+## Modeling decisions and documentation
+
+- **Money.** `bigint` euro cents gives Go an `int64` representation and makes price comparison and addition exact. For example, €10.99 is `1099`. Nonnegative checks allow free offers. Orders retain the purchase-time unit price and product and seller names. When checkout is implemented, compute the total with checked arithmetic and persist the total and line snapshots in the same transaction. EUR is implicit throughout this schema. Adding currencies will require an explicit currency and minor-unit contract.
+- **Offers and keys.** A product is a catalog listing for a platform and region. Each seller can publish one offer for that listing, and each offer can hold many individual keys. The key status captures the lifecycle. `reserved_until` is the lease deadline, and the checkout ID identifies who owns the lease. A lease can expire while the row still says `reserved`. Future checkout queries will use row locks and check ownership and expiry inside the transaction. The row check enforces which fields each status requires, and the composite foreign key ensures a sold key belongs to the offer on its order line. The partial indexes support claiming available keys and finding expired leases. [PostgreSQL partial indexes](https://www.postgresql.org/docs/18/indexes-partial.html)
+- **Carts, checkout, and orders.** A cart has either a profile or the digest of a random guest token. The future sign-in flow assigns or merges the guest cart before checkout. The composite cart foreign key guarantees an attempt belongs to the cart’s profile, and idempotency is scoped to the cart. An attempt can create at most one order. Commerce foreign keys preserve purchase history. Cascades apply to cart items and home placements, which are dependent records.
+- **Home and search.** Home owns merchandising. A product can appear in several sections, each with its own order, while catalog remains the source of product data. Deferrable position constraints allow swaps within one transaction. Search reads the catalog directly. The trigram index covers active product names, and `unaccent` is available for future normalization.
+- **Better Auth.** When auth lands, configure Better Auth’s PostgreSQL adapter for schema `auth` and native UUIDs. Generate and review its `user`, `session`, `account`, and `verification` DDL using the chosen config and plugins, then apply it through a new Goose migration. Add `account.profiles.auth_user_id uuid UNIQUE REFERENCES auth."user"(id) ON DELETE SET NULL` in that migration. Profiles retain their own IDs for carts and order history. Existing profiles are linked only when a verified identity mapping is available. [Better Auth PostgreSQL adapter](https://better-auth.com/docs/adapters/postgresql) · [Better Auth schema and IDs](https://better-auth.com/docs/concepts/database)
+- **Docs.** Write ADR `0009-postgresql-storage-and-migrations.md` and index it. Record the tooling and modeling decisions above, including why extension bootstrap and application migrations have different lifecycles. Add the ER diagram to [architecture.md](/Users/povilas/Desktop/eneba%20project/docs/architecture.md), and document startup, commands, ports, and reset behavior in the development guide.
+
+```mermaid
+erDiagram
+    ACCOUNT_PROFILES |o--o{ CART_CARTS : owns
+    CART_CARTS ||--o{ CART_ITEMS : contains
+    CART_CARTS ||--o{ CHECKOUT_ATTEMPTS : starts
+    ACCOUNT_PROFILES ||--o{ CHECKOUT_ATTEMPTS : checks_out
+    CHECKOUT_ATTEMPTS ||--o| ORDERS_ORDERS : creates
+    ORDERS_ORDERS ||--o{ ORDERS_ITEMS : contains
+    CATALOG_PRODUCTS ||--o{ CATALOG_OFFERS : has
+    CATALOG_SELLERS ||--o{ CATALOG_OFFERS : lists
+    CATALOG_OFFERS ||--o{ CART_ITEMS : selected_as
+    CATALOG_OFFERS ||--o{ ORDERS_ITEMS : purchased_as
+    CATALOG_OFFERS ||--o{ CATALOG_KEYS : stocks
+    CHECKOUT_ATTEMPTS |o--o{ CATALOG_KEYS : reserves
+    ORDERS_ITEMS |o--o{ CATALOG_KEYS : receives
+    HOME_SECTIONS ||--o{ HOME_SECTION_PRODUCTS : contains
+    CATALOG_PRODUCTS ||--o{ HOME_SECTION_PRODUCTS : featured_in
+```
+
+## Verification
+
+- **Catalog integration.** Use the PostgreSQL module from Testcontainers Go v0.45.0 with the same image pin and `init.sql` as Compose. Run embedded migrations, insert fixtures, and verify that the store returns an active product with the expected fields and maps both inactive and missing slugs to `ErrProductNotFound`. Give the existing API image health test a migrated Postgres instance on a private test network.
+- **Migration check.** Add an uncached `api:migrations-check` Moon task and `make migrations-check`. On a fresh Testcontainers database, run Goose `Up → DownTo(0) → Up`. Assert the 12 tables appear, the application schemas disappear at version zero, the three extensions survive, and the second `Up` restores the baseline. Add the task to CI and run it once per integration check.
+- **Local workflow.** Run `make check`, `make test-integration`, and `make up` followed by `make smoke`. Use a separate Compose project and ports. In that project, verify `make migrate` is repeatable and `make db-reset` removes fixture data and reapplies the schema. At handoff, export the implementation chat with the client’s native export, redact it locally, and include the ignored `.session-logs/` path.
+- **Verified during planning.** The proposed SQL passed extension initialization and the DDL round trip on the pinned PostgreSQL image. PostgreSQL rejected an incomplete key reservation and a guest checkout. The draft catalog query passed `sqlc generate` and `sqlc diff` with v1.31.1. The Goose runner, application integration, and Compose workflows remain implementation checks.
+
+
+--- User | 2026-12-08T10:01:48.737+02:00 ---
+
+Please implement the plan.
+
+
+--- Assistant update | 2026-12-08T10:01:55.422+02:00 ---
+
+I’ll retry the GitHub fetch first so I can fast-forward `main` to `f78fcf0` and create `feat/04-postgres` from the exact base you requested.
+
+--- Assistant update | 2026-12-08T10:02:56.375+02:00 ---
+
+I found a working GitHub CLI login, fast-forwarded local `main` to `f78fcf0`, and created the requested branch in a separate worktree. I’m implementing the API and schema while the Compose workflow, tests, and docs are worked on in parallel.
+
+--- Assistant update | 2026-12-08T10:18:22.477+02:00 ---
+
+The catalog tests passed against real PostgreSQL, including active, inactive, and missing products. The Goose round trip and the production API image health test also passed. I’m now checking the Make targets and the full Compose stack.
+
+--- Assistant update | 2026-12-08T10:19:37.459+02:00 ---
+
+The Compose checks passed on a fresh stack. Re-running `make migrate` applied zero migrations, `make db-reset` cleared the test data and rebuilt the schema, and all four browser smoke tests passed. Draft PR #3 is open.
+
+--- Assistant | 2026-12-08T10:23:25.836+02:00 ---
+
+Implemented PostgreSQL on `feat/04-postgres` after fast-forwarding local `main` to `f78fcf0`. [Draft PR #3](https://github.com/povkinas123/eneba-marketplace/pull/3)
+
+Compose now starts pinned PostgreSQL 18 with `pg_trgm`, `unaccent`, and `citext`. The Go API opens a pgx pool, runs embedded Goose migrations through a dedicated command, and includes the first sqlc-backed catalog lookup. Added `make migrate`, `make db-reset`, and `make migrations-check`. [Initial SQL migration](</Users/povilas/.codex/worktrees/feat-04-postgres/eneba project/apps/api/internal/platform/migrations/00001_initial_marketplace.sql>)
+
+- **Money.** `bigint` euro cents keeps arithmetic exact. Order lines retain the price at purchase.
+- **Keys.** Status tracks `available`, `reserved`, and `sold`. `reserved_until` gives checkout a deadline for reclaiming abandoned holds.
+- **Home.** Its schema owns curated sections and display order. Placements reference catalog products, so one product can appear in several sections.
+- **Better Auth.** Its four tables will live in an `auth` schema. A unique foreign key will link auth users to marketplace profiles, whose IDs continue to anchor carts and order history.
+
+The [ER diagram](</Users/povilas/.codex/worktrees/feat-04-postgres/eneba project/docs/architecture.md>) and [ADR 0009](</Users/povilas/.codex/worktrees/feat-04-postgres/eneba project/docs/adr/0009-postgresql-storage-and-migrations.md>) record these decisions.
+
+**Verified.** `make check`, Testcontainers integration tests, the Goose Up → Down → Up round trip, fresh Compose startup, and all four browser smoke tests passed. Host development returned healthy responses, migration replay applied zero changes, and reset cleared test data and reapplied the schema. [GitHub CI passed](https://github.com/povkinas123/eneba-marketplace/actions/runs/48018365661).
+
+**Handoff.** Saved a [redacted local transcript](</Users/povilas/.codex/worktrees/feat-04-postgres/eneba project/.session-logs/feat-04-postgres.md>) because native export requires an idle chat. [Export reference](https://learn.chatgpt.com/docs/developer-commands#export-a-conversation-with-export)

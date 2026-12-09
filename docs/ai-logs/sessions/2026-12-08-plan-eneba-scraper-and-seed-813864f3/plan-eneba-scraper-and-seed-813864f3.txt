@@ -1,0 +1,265 @@
+Plan Eneba scraper and seed
+
+Codex session ID: 01a254db-cc18-7342-89cd-94b8813864f3
+Started: 2026-12-08T10:53:54.984+02:00
+Status: Active chat
+
+--- User | 2026-12-08T10:53:56.340+02:00 ---
+
+Build an eneba.com scraper that writes a committed snapshot, and a seed command that\
+loads that snapshot into local Postgres. Branch: feat/05-scraper.\
+\
+Start with a read-only investigation and write no code: read eneba.com's robots.txt, then\
+find how a store listing and a product page load their data (embedded JSON state,\
+GraphQL/JSON requests). Report which fields exist for products, offers and sellers,\
+prices, discounts, regions, platforms and images, and propose a fetch strategy.\
+\
+Then plan:\
+\- cmd/scraper: 1 req/s, disk cache, resumable, generic User-Agent, about 300-500 products\
+&#x20; across Steam, PlayStation, Xbox, Nintendo and gift cards\
+\- the normalized snapshot format in data/snapshot/ (show the JSON shape)\
+\- cmd/seed: idempotent upserts, synthetic keys, extra seller offers, home_blocks, banners\
+\- golden-file parser tests on saved fixtures, and a seed idempotency test\
+\
+Write ADR 0010. Flag anything legally or technically risky and how we limit it.
+Update local `main` from GitHub before creating `feat/05-scraper`
+
+--- Assistant update | 2026-12-08T10:53:58.840+02:00 ---
+
+I’ll inspect the repository and read Eneba’s robots.txt first. Then I’ll check how the storefront delivers its data and use those findings to plan the scraper, snapshot, seed command, and ADR.
+
+--- Assistant update | 2026-12-08T10:55:11.035+02:00 ---
+
+Both sampled pages include Apollo data in their initial HTML. The Steam listing includes one cheapest offer per product, while the Stardew Valley page includes two offer records without seller identities. I’ll check how pagination works and whether the rest of the offers load separately.
+
+--- Assistant update | 2026-12-08T10:55:53.985+02:00 ---
+
+Steam page 2 returned a new set of results, so the public HTML supports catalog pagination. I also confirmed that the storefront bundle configures a separate GraphQL endpoint. Eneba offers an approved affiliate feed, but I couldn’t verify permission to commit storefront data. GitHub also rejected the unauthenticated freshness check for `main`.
+
+--- Assistant plan | 2026-12-08T10:58:24.313+02:00 ---
+
+# Eneba catalog snapshot and local Postgres seed
+
+## Read-only findings
+
+I read `robots.txt` first. Its generic crawler rules do not list the sampled store listings or product page as disallowed. They exclude search, checkout, payment, key redemption, metrics, and certain user routes. The file also advertises sitemaps. These rules govern crawling and do not grant redistribution rights. [Eneba robots.txt](https://www.eneba.com/robots.txt)
+
+| Area | Observed data |
+| --- | --- |
+| Store listing | The initial HTML embeds `__APOLLO_STATE__`. `ROOT_QUERY.search(...)` points to product records through Apollo references. Products include `shortId`, slug, name, type, platform/DRM slug and name, region codes and names, `countryInclusive`, cover images, and `cheapestAuction`. Steam returned 20 entries per page. `?page=1` repeated the first page, while `?page=2` returned a new set, so follow the HTML next link. [Steam listing](https://www.eneba.com/store/steam-games) · [Page 2](https://www.eneba.com/store/steam-games?page=2) |
+| Listing offers and sellers | `Auction` includes an ID, stock and preorder flags, integer price and currency, optional MSRP and promotional price, separate discount percentages, and cashback. The listing’s merchant object includes seller slug, display name, and payment and delivery terms. [Steam listing](https://www.eneba.com/store/steam-games) |
+| Product detail | Apollo adds region restrictions and country codes, OS or device compatibility, gift-card face value when applicable, release and publisher metadata, cover variants, and gallery media. The sampled Stardew Valley HTML contained a preferred offer and one auction edge, with prices and availability but no seller identities. Product JSON-LD also exposes aggregate and sample offer prices, in major currency units. [Stardew Valley product](https://www.eneba.com/steam-stardew-valley-steam-key-global) |
+| Client requests | The storefront bundle configures Apollo against `graphql.eneba.com`. The product bundle declares a `ProductPageAuctionsList` operation with cursor pagination. I verified the declarations in the served JavaScript and did not replay the requests. [Storefront bundle](https://static.eneba.games/main.2b84ce05bc7182342219.bundle.js) · [Product bundle](https://static.eneba.games/containers-ProductEntryPage.379f7a5cbba2ec03d429.part.js) |
+
+**Branch status.** This turn was read-only. Local `main` and the cached `origin/main` both point to `b5cb82d`. GitHub rejected the unauthenticated freshness check. At implementation, authenticate, fetch `origin/main`, and fast-forward local `main`. Stop if it has diverged. Only then create `feat/05-scraper` from the updated `main` in a new attached worktree.
+
+## Scraper and snapshot
+
+- Add `apps/api/cmd/scraper` with `--source synthetic|eneba`, `--out`, and `--cache-dir`. Default to synthetic and commit **400 products**, 80 each across Steam, PlayStation, Xbox, Nintendo, and gift cards. Generate stable slugs, prices, and a base seller offer for each product. Use the same snapshot writer for both sources.
+- For an authorized Eneba refresh, use anonymous HTML GETs to the five storefront categories. Follow same-origin next links and resolve only the relevant Apollo references. Sample one product detail per category and fetch additional details only to fill missing catalog fields. Cap the run at 10 listing pages per category and 25 detail pages total. Deduplicate by `shortId`, retain canonical slugs, and publish only after all five quotas pass. Load a named offer only when its seller and EUR price are present. Keep the existing snapshot if the source changes shape or the run falls short.
+- Use one serial request limiter at **1 request/second**, including robots checks, redirects, and retries, with a generic User-Agent. Apply robots rules before requesting a page. Use an ignored disk cache keyed by URL and locale and an atomic checkpoint so an interrupted run resumes from successful pages. Persist only the catalog fields needed for parsing. Honor `Retry-After`, stop on rate limits or access challenges, and retry transient server failures at most twice. Use a single verified locale and reject a non-EUR capture. Keep browser GraphQL outside the fetch path.
+- Write `data/snapshot/catalog.json` atomically after validation. Sort entity arrays by slug or foreign-key pair and preserve editorial list order. Use integer EUR cents. Keep promotional price and MSRP separate, and exclude cashback and checkout fees from the seed price.
+
+Example v1 snapshot, abbreviated to one product:
+
+```json
+{
+  "version": 1,
+  "source": "synthetic",
+  "captured_at": null,
+  "currency": "EUR",
+  "products": [
+    {
+      "slug": "demo-orbit-workshop-steam",
+      "name": "Orbit Workshop",
+      "kind": "game",
+      "platform": "Steam",
+      "regions": [{ "code": "global", "name": "Global" }],
+      "image_url": null,
+      "source_url": null
+    }
+  ],
+  "sellers": [{ "slug": "demo-store", "name": "Demo Store" }],
+  "offers": [
+    {
+      "product_slug": "demo-orbit-workshop-steam",
+      "seller_slug": "demo-store",
+      "price_cents": 1299,
+      "msrp_cents": 1999,
+      "promotional_price_cents": null,
+      "msrp_discount_percent": 35,
+      "promotional_discount_percent": null
+    }
+  ],
+  "home_blocks": [
+    {
+      "slug": "demo-steam",
+      "title": "Steam games",
+      "product_slugs": ["demo-orbit-workshop-steam"]
+    }
+  ],
+  "banners": [
+    {
+      "slug": "demo-featured-catalog",
+      "title": "Explore the catalog",
+      "image_url": "/seed/banners/catalog.png",
+      "href": "/"
+    }
+  ]
+}
+```
+
+## Local seed
+
+- Add `apps/api/cmd/seed` and a root `make seed` target that reads the committed snapshot after `make migrate`. Reuse the existing Postgres configuration and accept loopback or Unix-socket connections. Validate the version, currency, prices, unique slugs, and references before opening a write transaction.
+- Serialize seeds with a transaction-scoped advisory lock. Upsert products and sellers by slug and offers by product and seller, preserving row IDs. Use the promotional price when present and lower than the base price. Add two fixed demo sellers per product, priced €1 and €2 above its cheapest seeded offer.
+- Insert three non-redeemable synthetic inventory records per seeded offer. Derive their UUIDs from product slug, seller slug, and ordinal. Insert on conflict do nothing so reruns preserve reserved or sold inventory.
+- Map `home_blocks` to `home.sections` and `home.section_products`. Derive positions from array order and reconcile placements within those blocks. Add Goose migration `00002` for `home.banners` and seed banners by slug, using original local artwork. Catalog and banner rows omitted from a later snapshot are retained. The banner work ends at storage and seeding.
+
+## ADR 0010 and acceptance checks
+
+- Write `docs/adr/0010-local-catalog-snapshot.md` and index it as **Proposed**, dated **2026-12-08**. Record the decision to use an offline, versioned development snapshot and explicit local seeding. Compare HTML with the storefront’s undocumented GraphQL transport and Eneba’s approved affiliate feed. Record the tradeoff that HTML is sufficient for a small catalog but cannot provide a full seller inventory. [Eneba affiliate feed](https://www.eneba.com/us/become-affiliate) · [Documented merchant API](https://api.eneba.com/documentation/)
+- Record the contract, copyright, and database-rights risks. The current terms page returned a JavaScript shell, so the operative clause remains unverified. Keep the initial commit and golden fixtures synthetic. Require documented rights covering collection, local storage, and Git redistribution before a real refresh. Exclude reviews, personal data, and third-party artwork unless the applicable rights cover the planned use. [Eneba terms](https://www.eneba.com/terms-and-conditions) · [EU Database Directive, Article 7](https://eur-lex.europa.eu/eli/dir/1996/9/art_7/oj/eng)
+- Compare saved synthetic listing and detail HTML fixtures to golden JSON. Test Apollo references, next links, duplicate and anonymous offers, missing optional fields, and non-EUR rejection. Use a local test server to verify the rate limit, robots handling, cache resume, and preservation of the committed file on failure.
+- Run the seed twice against migrated Testcontainers Postgres and compare IDs, row counts, values, and editorial order. Verify that a rerun preserves a reserved key, that a changed snapshot updates prices and placements, and that a failed write rolls back. Verify the banner migration round trip. Build both commands, run `make check`, `make check-sqlc`, and `make test-integration`, and record the results on the draft PR.
+
+--- User | 2026-12-08T10:59:04.455+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Eneba catalog snapshot and local Postgres seed
+
+## Read-only findings
+
+I read `robots.txt` first. Its generic crawler rules do not list the sampled store listings or product page as disallowed. They exclude search, checkout, payment, key redemption, metrics, and certain user routes. The file also advertises sitemaps. These rules govern crawling and do not grant redistribution rights. [Eneba robots.txt](https://www.eneba.com/robots.txt)
+
+| Area | Observed data |
+| --- | --- |
+| Store listing | The initial HTML embeds `__APOLLO_STATE__`. `ROOT_QUERY.search(...)` points to product records through Apollo references. Products include `shortId`, slug, name, type, platform/DRM slug and name, region codes and names, `countryInclusive`, cover images, and `cheapestAuction`. Steam returned 20 entries per page. `?page=1` repeated the first page, while `?page=2` returned a new set, so follow the HTML next link. [Steam listing](https://www.eneba.com/store/steam-games) · [Page 2](https://www.eneba.com/store/steam-games?page=2) |
+| Listing offers and sellers | `Auction` includes an ID, stock and preorder flags, integer price and currency, optional MSRP and promotional price, separate discount percentages, and cashback. The listing’s merchant object includes seller slug, display name, and payment and delivery terms. [Steam listing](https://www.eneba.com/store/steam-games) |
+| Product detail | Apollo adds region restrictions and country codes, OS or device compatibility, gift-card face value when applicable, release and publisher metadata, cover variants, and gallery media. The sampled Stardew Valley HTML contained a preferred offer and one auction edge, with prices and availability but no seller identities. Product JSON-LD also exposes aggregate and sample offer prices, in major currency units. [Stardew Valley product](https://www.eneba.com/steam-stardew-valley-steam-key-global) |
+| Client requests | The storefront bundle configures Apollo against `graphql.eneba.com`. The product bundle declares a `ProductPageAuctionsList` operation with cursor pagination. I verified the declarations in the served JavaScript and did not replay the requests. [Storefront bundle](https://static.eneba.games/main.2b84ce05bc7182342219.bundle.js) · [Product bundle](https://static.eneba.games/containers-ProductEntryPage.379f7a5cbba2ec03d429.part.js) |
+
+**Branch status.** This turn was read-only. Local `main` and the cached `origin/main` both point to `b5cb82d`. GitHub rejected the unauthenticated freshness check. At implementation, authenticate, fetch `origin/main`, and fast-forward local `main`. Stop if it has diverged. Only then create `feat/05-scraper` from the updated `main` in a new attached worktree.
+
+## Scraper and snapshot
+
+- Add `apps/api/cmd/scraper` with `--source synthetic|eneba`, `--out`, and `--cache-dir`. Default to synthetic and commit **400 products**, 80 each across Steam, PlayStation, Xbox, Nintendo, and gift cards. Generate stable slugs, prices, and a base seller offer for each product. Use the same snapshot writer for both sources.
+- For an authorized Eneba refresh, use anonymous HTML GETs to the five storefront categories. Follow same-origin next links and resolve only the relevant Apollo references. Sample one product detail per category and fetch additional details only to fill missing catalog fields. Cap the run at 10 listing pages per category and 25 detail pages total. Deduplicate by `shortId`, retain canonical slugs, and publish only after all five quotas pass. Load a named offer only when its seller and EUR price are present. Keep the existing snapshot if the source changes shape or the run falls short.
+- Use one serial request limiter at **1 request/second**, including robots checks, redirects, and retries, with a generic User-Agent. Apply robots rules before requesting a page. Use an ignored disk cache keyed by URL and locale and an atomic checkpoint so an interrupted run resumes from successful pages. Persist only the catalog fields needed for parsing. Honor `Retry-After`, stop on rate limits or access challenges, and retry transient server failures at most twice. Use a single verified locale and reject a non-EUR capture. Keep browser GraphQL outside the fetch path.
+- Write `data/snapshot/catalog.json` atomically after validation. Sort entity arrays by slug or foreign-key pair and preserve editorial list order. Use integer EUR cents. Keep promotional price and MSRP separate, and exclude cashback and checkout fees from the seed price.
+
+Example v1 snapshot, abbreviated to one product:
+
+```json
+{
+  "version": 1,
+  "source": "synthetic",
+  "captured_at": null,
+  "currency": "EUR",
+  "products": [
+    {
+      "slug": "demo-orbit-workshop-steam",
+      "name": "Orbit Workshop",
+      "kind": "game",
+      "platform": "Steam",
+      "regions": [{ "code": "global", "name": "Global" }],
+      "image_url": null,
+      "source_url": null
+    }
+  ],
+  "sellers": [{ "slug": "demo-store", "name": "Demo Store" }],
+  "offers": [
+    {
+      "product_slug": "demo-orbit-workshop-steam",
+      "seller_slug": "demo-store",
+      "price_cents": 1299,
+      "msrp_cents": 1999,
+      "promotional_price_cents": null,
+      "msrp_discount_percent": 35,
+      "promotional_discount_percent": null
+    }
+  ],
+  "home_blocks": [
+    {
+      "slug": "demo-steam",
+      "title": "Steam games",
+      "product_slugs": ["demo-orbit-workshop-steam"]
+    }
+  ],
+  "banners": [
+    {
+      "slug": "demo-featured-catalog",
+      "title": "Explore the catalog",
+      "image_url": "/seed/banners/catalog.png",
+      "href": "/"
+    }
+  ]
+}
+```
+
+## Local seed
+
+- Add `apps/api/cmd/seed` and a root `make seed` target that reads the committed snapshot after `make migrate`. Reuse the existing Postgres configuration and accept loopback or Unix-socket connections. Validate the version, currency, prices, unique slugs, and references before opening a write transaction.
+- Serialize seeds with a transaction-scoped advisory lock. Upsert products and sellers by slug and offers by product and seller, preserving row IDs. Use the promotional price when present and lower than the base price. Add two fixed demo sellers per product, priced €1 and €2 above its cheapest seeded offer.
+- Insert three non-redeemable synthetic inventory records per seeded offer. Derive their UUIDs from product slug, seller slug, and ordinal. Insert on conflict do nothing so reruns preserve reserved or sold inventory.
+- Map `home_blocks` to `home.sections` and `home.section_products`. Derive positions from array order and reconcile placements within those blocks. Add Goose migration `00002` for `home.banners` and seed banners by slug, using original local artwork. Catalog and banner rows omitted from a later snapshot are retained. The banner work ends at storage and seeding.
+
+## ADR 0010 and acceptance checks
+
+- Write `docs/adr/0010-local-catalog-snapshot.md` and index it as **Proposed**, dated **2026-12-08**. Record the decision to use an offline, versioned development snapshot and explicit local seeding. Compare HTML with the storefront’s undocumented GraphQL transport and Eneba’s approved affiliate feed. Record the tradeoff that HTML is sufficient for a small catalog but cannot provide a full seller inventory. [Eneba affiliate feed](https://www.eneba.com/us/become-affiliate) · [Documented merchant API](https://api.eneba.com/documentation/)
+- Record the contract, copyright, and database-rights risks. The current terms page returned a JavaScript shell, so the operative clause remains unverified. Keep the initial commit and golden fixtures synthetic. Require documented rights covering collection, local storage, and Git redistribution before a real refresh. Exclude reviews, personal data, and third-party artwork unless the applicable rights cover the planned use. [Eneba terms](https://www.eneba.com/terms-and-conditions) · [EU Database Directive, Article 7](https://eur-lex.europa.eu/eli/dir/1996/9/art_7/oj/eng)
+- Compare saved synthetic listing and detail HTML fixtures to golden JSON. Test Apollo references, next links, duplicate and anonymous offers, missing optional fields, and non-EUR rejection. Use a local test server to verify the rate limit, robots handling, cache resume, and preservation of the committed file on failure.
+- Run the seed twice against migrated Testcontainers Postgres and compare IDs, row counts, values, and editorial order. Verify that a rerun preserves a reserved key, that a changed snapshot updates prices and placements, and that a failed write rolls back. Verify the banner migration round trip. Build both commands, run `make check`, `make check-sqlc`, and `make test-integration`, and record the results on the draft PR.
+
+
+
+--- Assistant update | 2026-12-08T10:59:09.299+02:00 ---
+
+I’ll verify GitHub access first so `feat/05-scraper` starts from the updated `main`. I’ll also check the local Go and Postgres tooling needed to run the acceptance tests.
+
+--- Assistant update | 2026-12-08T11:01:09.000+02:00 ---
+
+While GitHub access is pending, I’ll prepare and test the implementation in a temporary copy. The checkout and Git refs are untouched.
+
+--- Assistant update | 2026-12-08T11:06:05.130+02:00 ---
+
+The temporary implementation now includes both commands and the banner migration. The PostgreSQL tests passed for repeat seeding, reservation preservation, and rollback. I’ll verify the generated snapshot and the scraper’s HTTP behavior next.
+
+--- Assistant update | 2026-12-08T11:09:58.514+02:00 ---
+
+The snapshot regenerates byte for byte. Two runs against disposable Postgres each produced 400 products, 1,200 offers, 3,600 synthetic keys, five home blocks, and two banners. The full repository check is still running. GitHub access remains blocked, so the feature branch has not been created.
+
+--- Assistant update | 2026-12-08T11:10:33.937+02:00 ---
+
+::browser-complete{title="Checked native export access"}
+
+--- Assistant | 2026-12-08T11:11:02.100+02:00 ---
+
+Implemented the scraper, `make seed`, and ADR 0010 in temporary commit `807219f`. The [Git patch](/Users/povilas/Downloads/eneba-scraper-807219f.patch) includes the 400-product synthetic snapshot, banner migration, and tests. Live capture requires documented Eneba permission.
+
+`make check`, `make check-sqlc`, and `make test-integration` passed. Two seed runs against disposable Postgres produced the same 400 products, 1,200 offers, 3,600 synthetic keys, five home blocks, and two banners. The idempotency test also verified that reseeding preserves reserved inventory.
+
+**GitHub authentication is the remaining blocker.** The fresh fetch failed, so applying the commit to an updated `main`, creating `feat/05-scraper`, and opening the draft PR are pending. The desktop tool also blocked native session export.
+
+--- User | 2026-12-08T11:14:38.146+02:00 ---
+
+Use `/Users/povilas/Documents/Codex/2026-12-06/i-x20/work/github-cli/gh` as the Git credential helper for this operation. Fetch `origin/main`, create `feat/05-scraper` from it, and bring over commit `807219f` from the temporary checkout or the saved patch. Push the branch, open a draft PR into `main`, and check the GitHub Actions `result`.
+
+
+--- Assistant update | 2026-12-08T11:14:40.504+02:00 ---
+
+I’ll use the supplied GitHub CLI for this operation, verify and fast-forward local `main`, then bring over the tested commit in a new worktree. After opening the draft PR, I’ll check its `result` run.
+
+--- Assistant update | 2026-12-08T11:16:07.710+02:00 ---
+
+Draft PR #4 is open against `main` at commit `807219f`. GitHub Actions has started the four jobs that feed `result`. I’ll wait for the aggregate check to finish.
+
+--- Assistant update | 2026-12-08T11:18:46.615+02:00 ---
+
+The documentation and generated-file checks passed. The main validation job is still running, and the end-to-end job is building the Compose images.
+
+--- Assistant | 2026-12-08T11:20:58.709+02:00 ---
+
+Fetched `origin/main` and confirmed local `main` was current. Created and pushed `feat/05-scraper` with commit `807219f`, then opened [draft PR #4](https://github.com/povkinas123/eneba-marketplace/pull/4) into `main`.
+
+**GitHub Actions:** [CI / result](https://github.com/povkinas123/eneba-marketplace/actions/runs/48027590005/job/147346855057) passed for `807219f`.

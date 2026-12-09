@@ -1,0 +1,352 @@
+Set up monorepo quality and CI
+
+Codex session ID: 01a25157-b189-7be0-ab7a-3dab8f1f11f8
+Started: 2026-12-07T18:30:31.345+02:00
+Status: Active chat
+
+--- User | 2026-12-07T18:30:32.593+02:00 ---
+
+Set up strict linting, unit, integration and e2e tests, and CI with a feature-branch\
+workflow for the Next.js + Go monorepo. Follow AGENTS.md. Branch: feat/02-quality.\
+\
+Plan:\
+\- packages/eslint-config (flat config, including eslint-plugin-boundaries rules that match\
+&#x20; the feature architecture), packages/prettier-config, packages/tsconfig presets\
+\- golangci-lint v2 config, with depguard rules that stop one internal/\<feature> importing\
+&#x20; another feature's store or db packages\
+\- Vitest setup; Go test layout, plus an api:test-integration task on testcontainers-go\
+\- e2e/ with Playwright + @axe-core/playwright against \`docker compose up --wait\`\
+\- docs validation: markdownlint-cli2 (.markdownlint.jsonc extending the prettier style,\
+&#x20; MD013 off, compact tables, MD024 siblings_only) + prettier for Markdown, and an offline,\
+&#x20; stdlib-only scripts/docs-check.py: ADR numbers unique and contiguous, the ADR index in\
+&#x20; sync, every ADR filename mention resolving, and every Markdown link, GitHub-slug anchor\
+&#x20; and reference definition resolving. It gets its own unittest suite on throwaway git repos.\
+\- moon task wiring for all of the above, with docs-check in the pre-push hook\
+\- .github/workflows/ci.yml (moon ci on affected targets, e2e, codegen-fresh, docs, result as the\
+&#x20; only required check), renovate.json, and the branch-protection settings as a gh command\
+&#x20; that I will run myself\
+\
+Include one sample test of each kind so the pipeline is proven, and show a deliberately\
+failing case (then remove it). Write docs/ci.md and ADRs 0004-0006. Estimate each CI job's\
+runtime and explain how caching keeps it short. List open questions.
+
+
+--- Assistant update | 2026-12-07T18:30:33.680+02:00 ---
+
+I’ll inspect the repo, its guides, and the existing checks so the plan can build on what’s already there. I’ll compare Moon’s task graph with the proposed CI jobs and verify the feature boundaries against the current imports.
+
+--- Assistant update | 2026-12-07T18:31:17.448+02:00 ---
+
+This checkout has one commit on `feat/01-monorepo`, with no `main` ref or Git remote. The repo already has a Go boundary test and Chromium health checks. I’ll build those into the plan and call out what can be verified locally before GitHub is available.
+
+--- Assistant update | 2026-12-07T18:34:07.124+02:00 ---
+
+I’ll use `ff3f4d7` as the local fallback base and keep the deliberate failure demo uncommitted. The verification plan now separates Docker-dependent tests from the fast local checks. The docs job will run on every PR so it catches links broken by a file rename, even when no Markdown changes.
+
+--- Assistant plan | 2026-12-07T18:35:30.056+02:00 ---
+
+# Quality checks and CI for `feat/02-quality`
+
+## Summary
+
+Start `feat/02-quality` from the latest `main` when available. Use the approved fallback, bootstrap commit `ff3f4d7`, if this checkout still has no `main` or remote. Open a draft PR once GitHub is available. The current web lint and Go tests pass, and the existing Compose services are healthy.
+
+## Lint and test setup
+
+- **Lint and typecheck.** Add a shared flat `@eneba/eslint-config` with strict type-aware TypeScript rules and Next.js Core Web Vitals. Preserve alias-aware boundaries so routes can compose features, features can import their own code and shared libraries, and shared code stays independent of features. Add `@eneba/prettier-config` and extend the existing strict TS config with Next.js, library, and test presets. Apply formatting to source and Markdown, with generated contract files checked through codegen. Update the pnpm catalog, lockfile, and Docker workspace manifest copies together.
+- **Go lint.** Pin golangci-lint v2.15.0 to the official release binary through Proto. Run its standard analyzers, formatting checks, and depguard under `api:lint`. Add a rule per existing `internal/features/<feature>` that rejects imports of that feature and its descendants from sibling features, including `store` and `db`. Keep the broader Go architecture test for shared code and HTTP composition boundaries. [Depguard settings](https://golangci-lint.run/docs/linters/configuration/#depguard)
+- **Unit tests.** Add Vitest with jsdom and React Testing Library. Exercise the health button through ready, loading, success, and request failure. Keep Go unit and `httptest` cases in their owning packages and add a focused test for invalid API CLI arguments. `make test` runs both unit suites without Docker.
+- **Integration tests.** Add an uncached `api:test-integration` task using `go test -tags=integration -count=1 ./integration`. The sample builds the production API Dockerfile through Testcontainers, uses an ephemeral host port, waits for `/v1/healthz`, asserts the HTTP status and JSON, and cleans up the container.
+- **Browser and accessibility tests.** Move the existing health and proxy specs into the `e2e/` workspace and add an `@axe-core/playwright` scan of the home page. Keep `make smoke` and `web:smoke` as entry points to the Chromium suite. Run it against `docker compose up --wait` using a configurable base URL for isolated local runs.
+
+## Documentation checks
+
+- Add `markdownlint-cli2` with `.markdownlint.jsonc` extending `markdownlint/style/prettier`. Disable MD013, set MD024 `siblings_only`, and set MD060 to `compact`. Use Prettier’s compact-table plugin so the formatter and linter agree. [Prettier plugins](https://prettier.io/docs/plugins/)
+- Build `scripts/docs-check.py` with the Python standard library and Git. Discover tracked and nonignored new Markdown, report failures as `file:line`, and validate repository-local links, images, reference uses, and reference definitions, including unused definitions. Resolve same-file and cross-file fragments using GitHub heading slugs, duplicate suffixes, and explicit anchors. Ignore link examples in code and comments. External URLs are treated as external destinations so the checker stays offline. [GitHub section links](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github#section-links)
+- Require ADR numbers to be unique and contiguous from `0001`, every ADR filename mention to resolve, and every index row to match its ADR’s title, status, date, and supersession. Add `unittest` cases in temporary Git repos covering valid docs, broken links and references, duplicate headings, ignored files, and ADR drift.
+- Wire lint, formatting, the checker, and its tests into root Moon tasks and `make docs`. Have `make bootstrap` install Moon’s pre-push hook, which runs the standalone Python checker. Add `make docs` to `make check`. [Moon VCS hooks](https://moonrepo.dev/docs/guides/vcs-hooks)
+
+## CI and branch protection
+
+Add `.github/workflows/ci.yml` for PRs targeting `main`, pushes to `main`, and merge-queue events. Use full history and compare the event base against the checked-out SHA. Run all selected Moon targets if the base is unavailable. Declare shared config, lockfiles, generated-client inputs, and relevant Docker inputs so affected detection catches changes across projects. Sequence Next.js type generation and build to avoid concurrent writes to `.next`. Keep write-producing codegen and the dedicated docs and browser tasks out of automatic `moon ci` selection. [Moon affected CI](https://moonrepo.dev/docs/guides/ci)
+
+| Job | Work | Warm | Cold |
+|---|---|---:|---:|
+| `moon` | Affected lint, typecheck, unit, integration, and build targets | 1–3 min | 3–6 min |
+| `e2e` | Build and start Compose, run Chromium and axe, upload failure traces and logs, always tear down | 1–2 min | 3–5 min |
+| `codegen-fresh` | Run the existing temporary-output drift check for both generated files | 20–50 sec | 1–2 min |
+| `docs` | Run Markdown lint, formatting, the link and ADR checker, and its unit tests on every run | 15–40 sec | 40–90 sec |
+| `result` | Pass only if all four upstream jobs succeeded | <15 sec | <15 sec |
+
+These are GitHub-hosted runner estimates excluding queue time. Cache Proto tools, the pnpm store, and Go module and compilation caches using platform, tool versions, and lockfiles. Give the API and web Docker builds separate BuildKit cache scopes. The integration and browser assertions run against fresh containers. Add `renovate.json` for workspace dependencies, Go, Docker, Proto pins, and GitHub Actions, with coupled toolchain updates grouped for review and automerge disabled.
+
+Document this command for the repository owner to run after the first green GitHub run. It installs the initial protection rule for `main` with `result` as its sole required check. If `main` already has protection, inspect that rule before updating it. [GitHub branch protection API](https://docs.github.com/en/rest/branches/branch-protection#update-branch-protection)
+
+```sh
+gh api --method PUT 'repos/{owner}/{repo}/branches/main/protection' --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "checks": [{"context": "result"}]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews": true
+  },
+  "restrictions": null,
+  "required_linear_history": true,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}
+JSON
+```
+
+## Verification and handoff
+
+- Verify clean bootstrap, `make check`, `api:test-integration`, and the Compose-backed Chromium suite. Exercise ESLint with alias and relative sibling imports and depguard with sibling `store` and `db` imports. Check affected selection, generated drift, and the hook in temporary Git fixtures, then validate the workflow and Renovate config.
+- Temporarily change a passing Vitest assertion to an incorrect expected value. Capture the failure and nonzero exit through `make test`, remove the change, and capture the passing rerun. Keep the deliberate failure out of commits.
+- Write `docs/ci.md` with the workflow, runtime estimates, cache keys, failure evidence, and protection command. Add ADRs `0004` for shared lint and boundaries, `0005` for test layers, and `0006` for docs validation and the CI merge gate. Update the ADR index, architecture, development, contribution, and agent guides as applicable. At implementation handoff, use the client’s native conversation export, review and redact it locally, and provide its path under `.session-logs/`.
+
+## Open questions
+
+- Which GitHub remote will host the draft PR and first hosted run?
+- Who will provide the required approving review after branch protection is enabled?
+- Will Renovate run through the hosted app or an existing self-hosted instance? Compare the runtime estimates with the first cold and warm GitHub runs once available.
+
+
+--- User | 2026-12-07T18:36:29.648+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Quality checks and CI for `feat/02-quality`
+
+## Summary
+
+Start `feat/02-quality` from the latest `main` when available. Use the approved fallback, bootstrap commit `ff3f4d7`, if this checkout still has no `main` or remote. Open a draft PR once GitHub is available. The current web lint and Go tests pass, and the existing Compose services are healthy.
+
+## Lint and test setup
+
+- **Lint and typecheck.** Add a shared flat `@eneba/eslint-config` with strict type-aware TypeScript rules and Next.js Core Web Vitals. Preserve alias-aware boundaries so routes can compose features, features can import their own code and shared libraries, and shared code stays independent of features. Add `@eneba/prettier-config` and extend the existing strict TS config with Next.js, library, and test presets. Apply formatting to source and Markdown, with generated contract files checked through codegen. Update the pnpm catalog, lockfile, and Docker workspace manifest copies together.
+- **Go lint.** Pin golangci-lint v2.15.0 to the official release binary through Proto. Run its standard analyzers, formatting checks, and depguard under `api:lint`. Add a rule per existing `internal/features/<feature>` that rejects imports of that feature and its descendants from sibling features, including `store` and `db`. Keep the broader Go architecture test for shared code and HTTP composition boundaries. [Depguard settings](https://golangci-lint.run/docs/linters/configuration/#depguard)
+- **Unit tests.** Add Vitest with jsdom and React Testing Library. Exercise the health button through ready, loading, success, and request failure. Keep Go unit and `httptest` cases in their owning packages and add a focused test for invalid API CLI arguments. `make test` runs both unit suites without Docker.
+- **Integration tests.** Add an uncached `api:test-integration` task using `go test -tags=integration -count=1 ./integration`. The sample builds the production API Dockerfile through Testcontainers, uses an ephemeral host port, waits for `/v1/healthz`, asserts the HTTP status and JSON, and cleans up the container.
+- **Browser and accessibility tests.** Move the existing health and proxy specs into the `e2e/` workspace and add an `@axe-core/playwright` scan of the home page. Keep `make smoke` and `web:smoke` as entry points to the Chromium suite. Run it against `docker compose up --wait` using a configurable base URL for isolated local runs.
+
+## Documentation checks
+
+- Add `markdownlint-cli2` with `.markdownlint.jsonc` extending `markdownlint/style/prettier`. Disable MD013, set MD024 `siblings_only`, and set MD060 to `compact`. Use Prettier’s compact-table plugin so the formatter and linter agree. [Prettier plugins](https://prettier.io/docs/plugins/)
+- Build `scripts/docs-check.py` with the Python standard library and Git. Discover tracked and nonignored new Markdown, report failures as `file:line`, and validate repository-local links, images, reference uses, and reference definitions, including unused definitions. Resolve same-file and cross-file fragments using GitHub heading slugs, duplicate suffixes, and explicit anchors. Ignore link examples in code and comments. External URLs are treated as external destinations so the checker stays offline. [GitHub section links](https://docs.github.com/en/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github#section-links)
+- Require ADR numbers to be unique and contiguous from `0001`, every ADR filename mention to resolve, and every index row to match its ADR’s title, status, date, and supersession. Add `unittest` cases in temporary Git repos covering valid docs, broken links and references, duplicate headings, ignored files, and ADR drift.
+- Wire lint, formatting, the checker, and its tests into root Moon tasks and `make docs`. Have `make bootstrap` install Moon’s pre-push hook, which runs the standalone Python checker. Add `make docs` to `make check`. [Moon VCS hooks](https://moonrepo.dev/docs/guides/vcs-hooks)
+
+## CI and branch protection
+
+Add `.github/workflows/ci.yml` for PRs targeting `main`, pushes to `main`, and merge-queue events. Use full history and compare the event base against the checked-out SHA. Run all selected Moon targets if the base is unavailable. Declare shared config, lockfiles, generated-client inputs, and relevant Docker inputs so affected detection catches changes across projects. Sequence Next.js type generation and build to avoid concurrent writes to `.next`. Keep write-producing codegen and the dedicated docs and browser tasks out of automatic `moon ci` selection. [Moon affected CI](https://moonrepo.dev/docs/guides/ci)
+
+| Job | Work | Warm | Cold |
+|---|---|---:|---:|
+| `moon` | Affected lint, typecheck, unit, integration, and build targets | 1–3 min | 3–6 min |
+| `e2e` | Build and start Compose, run Chromium and axe, upload failure traces and logs, always tear down | 1–2 min | 3–5 min |
+| `codegen-fresh` | Run the existing temporary-output drift check for both generated files | 20–50 sec | 1–2 min |
+| `docs` | Run Markdown lint, formatting, the link and ADR checker, and its unit tests on every run | 15–40 sec | 40–90 sec |
+| `result` | Pass only if all four upstream jobs succeeded | <15 sec | <15 sec |
+
+These are GitHub-hosted runner estimates excluding queue time. Cache Proto tools, the pnpm store, and Go module and compilation caches using platform, tool versions, and lockfiles. Give the API and web Docker builds separate BuildKit cache scopes. The integration and browser assertions run against fresh containers. Add `renovate.json` for workspace dependencies, Go, Docker, Proto pins, and GitHub Actions, with coupled toolchain updates grouped for review and automerge disabled.
+
+Document this command for the repository owner to run after the first green GitHub run. It installs the initial protection rule for `main` with `result` as its sole required check. If `main` already has protection, inspect that rule before updating it. [GitHub branch protection API](https://docs.github.com/en/rest/branches/branch-protection#update-branch-protection)
+
+```sh
+gh api --method PUT 'repos/{owner}/{repo}/branches/main/protection' --input - <<'JSON'
+{
+  "required_status_checks": {
+    "strict": true,
+    "checks": [{"context": "result"}]
+  },
+  "enforce_admins": true,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 1,
+    "dismiss_stale_reviews": true
+  },
+  "restrictions": null,
+  "required_linear_history": true,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}
+JSON
+```
+
+## Verification and handoff
+
+- Verify clean bootstrap, `make check`, `api:test-integration`, and the Compose-backed Chromium suite. Exercise ESLint with alias and relative sibling imports and depguard with sibling `store` and `db` imports. Check affected selection, generated drift, and the hook in temporary Git fixtures, then validate the workflow and Renovate config.
+- Temporarily change a passing Vitest assertion to an incorrect expected value. Capture the failure and nonzero exit through `make test`, remove the change, and capture the passing rerun. Keep the deliberate failure out of commits.
+- Write `docs/ci.md` with the workflow, runtime estimates, cache keys, failure evidence, and protection command. Add ADRs `0004` for shared lint and boundaries, `0005` for test layers, and `0006` for docs validation and the CI merge gate. Update the ADR index, architecture, development, contribution, and agent guides as applicable. At implementation handoff, use the client’s native conversation export, review and redact it locally, and provide its path under `.session-logs/`.
+
+## Open questions
+
+- Which GitHub remote will host the draft PR and first hosted run?
+- Who will provide the required approving review after branch protection is enabled?
+- Will Renovate run through the hosted app or an existing self-hosted instance? Compare the runtime estimates with the first cold and warm GitHub runs once available.
+
+
+
+--- Assistant update | 2026-12-07T18:36:30.724+02:00 ---
+
+I’ll create `feat/02-quality` from the agreed bootstrap commit if `main` is still unavailable. I’ll build the tooling in parallel, then run the checks end to end and capture the deliberate failure before restoring the passing test.
+
+--- Assistant update | 2026-12-07T18:47:19.880+02:00 ---
+
+The Go integration test passed against the production API image. Temporary sibling imports also produced the expected depguard errors for both `store` and `db`. I’ll now verify the web and docs lanes, then run Playwright against a separate Compose project so the running stack stays available.
+
+--- Assistant update | 2026-12-07T18:49:41.565+02:00 ---
+
+All four Chromium checks passed against the rebuilt Compose stack, including the axe scan. The deliberate Vitest assertion made `make test` exit with code 2. I restored it and reran the same command successfully. I’ll now verify the hook and affected-task selection in a fresh checkout.
+
+--- Assistant update | 2026-12-07T18:49:54.669+02:00 ---
+
+::browser-complete{title="Checked native export access"}
+
+--- Assistant update | 2026-12-07T18:52:50.762+02:00 ---
+
+The fresh-checkout test caught a Moon behavior that local runs missed. With `CI=true`, `moon run` also filters out tasks marked `runInCI: false`. I’ve adjusted the dedicated jobs’ targets and kept the affected job on an explicit target list. I’m rerunning those commands in CI mode.
+
+--- Assistant | 2026-12-07T18:55:46.289+02:00 ---
+
+Implemented and committed as `561249e` on `feat/02-quality`. The working tree is clean.
+
+The monorepo now has shared strict lint and TypeScript presets, Go depguard rules, Vitest and Go unit tests, Testcontainers integration, Playwright and axe, and an offline Markdown and ADR checker in the pre-push hook. The five-job CI workflow uses `result` as its sole merge gate.
+
+**Verified locally:** clean bootstrap, `make check`, Docker integration, all four Chromium tests, both import-boundary rules, affected task selection, generated-file drift detection, and the pre-push hook. The deliberate Vitest failure made `make test` exit `2`. After restoring the assertion, both Vitest cases passed. [Failing run](</Users/povilas/Desktop/eneba project/.session-logs/quality-unit-red.txt>) · [Passing run](</Users/povilas/Desktop/eneba project/.session-logs/quality-unit-green.txt>)
+
+[The CI runbook](</Users/povilas/Desktop/eneba project/docs/ci.md>) contains the job runtime estimates, cache details, branch-protection command, and open questions. With no GitHub remote configured, the draft PR and hosted CI run are pending. Branch protection is ready for you to apply after the first green run.
+
+Codex blocked desktop automation for the native chat export. The transcript remains pending at `.session-logs/feat-02-quality.md`.
+
+--- User | 2026-12-07T21:39:29.393+02:00 ---
+
+The local checks passed on `feat/02-quality`. Help me get this branch reviewed and merged on GitHub. Check that `main` has the initial project setup and run any remaining checks. Then give me the exact commands to connect my GitHub repo, push the branches, and open a pull request into `main`. Show me how to confirm the `result` check passes, make it required on `main` if my repo supports it, and squash-merge the PR.
+
+
+--- Assistant update | 2026-12-07T21:39:31.424+02:00 ---
+
+I’ll verify which local commit contains the initial setup, check the branch and remaining gates, then give you the GitHub commands in the order you’ll need them.
+
+--- Assistant update | 2026-12-07T21:42:31.259+02:00 ---
+
+I created local `main` at `ff3f4d7` and confirmed it contains the initial Next.js and Go setup. `feat/02-quality` is exactly one commit ahead. There’s still no GitHub remote, so I’m verifying the local `main`-to-feature comparison and preparing commands that handle both an empty GitHub repo and one with an existing `main`.
+
+--- Assistant | 2026-12-07T21:43:23.688+02:00 ---
+
+I created local `main` at `ff3f4d7` and verified it contains the initial Next.js and Go setup. `feat/02-quality` is one commit ahead at `561249e`, and the working tree is clean. No GitHub remote is configured yet.
+
+**Checks passed:** `make bootstrap`, `make check`, the non-Docker affected CI targets against `main`, actionlint, and Compose config validation. Go integration and all four Playwright tests passed previously on the same commit. Docker Desktop is stopped, so I reused those results.
+
+## 1. Connect GitHub and push
+
+Replace `OWNER/REPO` with your GitHub repository and run these blocks in the same terminal. If `gh` is missing, install [GitHub CLI](https://cli.github.com/) first.
+
+```sh
+cd '/Users/povilas/Desktop/eneba project'
+repo='OWNER/REPO'
+feature='feat/02-quality'
+
+gh auth login --hostname github.com --git-protocol https --web --scopes workflow
+gh auth setup-git --hostname github.com
+gh repo view "$repo" --json nameWithOwner,isEmpty,defaultBranchRef,visibility,viewerCanAdminister,squashMergeAllowed
+git remote add origin "https://github.com/$repo.git"
+git ls-remote --heads origin
+```
+
+For an existing GitHub CLI login that lacks the `workflow` scope, use `gh auth refresh --hostname github.com --scopes workflow` in place of `gh auth login`. The scope lets you push `.github/workflows/ci.yml`. [GitHub OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
+
+**If the GitHub repo is empty**, seed it with the local bootstrap branch:
+
+```sh
+git push -u origin main
+```
+
+**For either an empty repo you just seeded or a repo with an existing `main`**, verify the base before pushing the feature:
+
+```sh
+git fetch origin
+git merge-base --is-ancestor ff3f4d7 origin/main &&
+git merge-base --is-ancestor origin/main "$feature" &&
+git log --oneline "origin/main..$feature" &&
+git push -u origin "$feature"
+```
+
+If the first ancestry check fails, inspect the remote history before pushing. If only the second fails, merge the updated `origin/main` into the feature branch, resolve any conflicts, and repeat the checks. With `origin/main` at the bootstrap, the PR range should show only `561249e`.
+
+## 2. Open the draft and confirm `result`
+
+```sh
+gh pr create --repo "$repo" --base main --head "$feature" --draft \
+  --title 'Add monorepo quality checks and CI' --body-file - <<'EOF'
+## Change
+
+Add strict linting, unit and container integration tests, Chromium and axe
+coverage, docs validation, and the required CI result job.
+
+## Verification
+
+- `make bootstrap` and `make check` passed.
+- Affected Moon checks passed against `main`.
+- Go container integration and four Playwright tests passed on this commit.
+- A deliberately failing Vitest assertion exited nonzero, then passed after restoration.
+EOF
+
+pr=$(gh pr view "$feature" --repo "$repo" --json number --jq .number)
+head=$(gh pr view "$pr" --repo "$repo" --json headRefOid --jq .headRefOid)
+
+gh pr checks "$pr" --repo "$repo" --watch
+gh pr checks "$pr" --repo "$repo" --json name,state,workflow \
+  --jq '.[] | select(.workflow == "CI" and .name == "result") | .state'
+```
+
+Continue when the last command prints **`SUCCESS`**. If it prints nothing, wait for the workflow to appear and check again. After any new push, capture the new `head` and repeat the checks. [GitHub CLI PR checks](https://cli.github.com/manual/gh_pr_checks)
+
+## 3. Require `result` on `main`
+
+After the first green run, inspect existing protection as a repo administrator:
+
+```sh
+protection="repos/$repo/branches/main/protection"
+gh api "$protection"
+gh api "repos/$repo/rules/branches/main"
+```
+
+For a new classic branch protection rule, run the `PUT` command in [Protect main](</Users/povilas/Desktop/eneba project/docs/ci.md:36>). It requires `result` as the sole status check, an up-to-date branch, and one approving review. If a classic rule already requires other checks, append `result` while preserving them:
+
+```sh
+printf '%s\n' '{"contexts":["result"]}' |
+  gh api --method POST "$protection/required_status_checks/contexts" --input -
+
+gh api "$protection/required_status_checks" --jq .contexts
+gh pr checks "$pr" --repo "$repo" --required
+```
+
+If an active ruleset governs `main`, add `result` to its required status checks in **Settings → Rules → Rulesets**. Public repositories support branch protection on GitHub Free. Private repositories need an eligible paid plan. If protection is unavailable, verify `SUCCESS` and obtain approval before merging. [Branch protection](https://docs.github.com/en/rest/branches/branch-protection) · [Required checks](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
+
+## 4. Request review and squash-merge
+
+```sh
+reviewer='REVIEWER_GITHUB_LOGIN'
+gh pr ready "$pr" --repo "$repo"
+gh pr edit "$pr" --repo "$repo" --add-reviewer "$reviewer"
+gh pr view "$pr" --repo "$repo" --json reviewDecision,latestReviews,mergeStateStatus
+```
+
+Once another collaborator approves and `result` is green for the captured head, run:
+
+```sh
+gh pr merge "$pr" --repo "$repo" --squash --delete-branch --match-head-commit "$head"
+gh pr view "$pr" --repo "$repo" --json state,mergeCommit
+
+git switch main
+git pull --ff-only origin main
+```
+
+Confirm the PR state is `MERGED`. If the repo uses a merge queue, confirm its merge method is **Squash**, then run `gh pr merge "$pr" --repo "$repo" --match-head-commit "$head"` to enqueue it. [GitHub CLI PR merge](https://cli.github.com/manual/gh_pr_merge)
+
+The native chat export remains pending. After this turn, run `/export .session-logs/feat-02-quality.md` in Codex CLI and review the file locally for redaction.
