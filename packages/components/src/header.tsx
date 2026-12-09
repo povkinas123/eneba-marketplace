@@ -10,6 +10,7 @@ export type NavigationLink = {
 export type HeaderProps = {
   brand: NavigationLink & { compactLabel?: string };
   links?: readonly NavigationLink[];
+  navigation?: ReactNode;
   search?: ReactNode;
   actions?: ReactNode;
   className?: string;
@@ -18,10 +19,14 @@ export type HeaderProps = {
 export function Header({
   brand,
   links,
+  navigation,
   search,
   actions,
   className,
 }: HeaderProps) {
+  const primaryLinks =
+    navigation ?? (links?.length ? <HeaderLinks links={links} /> : null);
+
   return (
     <header
       className={cn(
@@ -54,7 +59,7 @@ export function Header({
             {search}
           </div>
         )}
-        {links && links.length > 0 && (
+        {primaryLinks != null && (
           <nav
             aria-label="Primary"
             className={cn(
@@ -62,22 +67,28 @@ export function Header({
               search != null ? "row-start-3" : "row-start-2",
             )}
           >
-            <ul className="flex flex-wrap gap-1">
-              {links.map(({ label, href, current }) => (
-                <li key={href + ":" + label}>
-                  <a
-                    href={href}
-                    aria-current={current ? "page" : undefined}
-                    className="inline-flex min-h-11 items-center rounded-control px-2.5 text-label font-semibold text-foreground hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
-                  >
-                    {label}
-                  </a>
-                </li>
-              ))}
-            </ul>
+            {primaryLinks}
           </nav>
         )}
       </div>
     </header>
+  );
+}
+
+export function HeaderLinks({ links }: { links: readonly NavigationLink[] }) {
+  return (
+    <ul className="flex flex-wrap gap-1">
+      {links.map(({ label, href, current }) => (
+        <li key={href + ":" + label}>
+          <a
+            href={href}
+            aria-current={current ? "page" : undefined}
+            className="inline-flex min-h-11 items-center rounded-control px-2.5 text-label font-semibold text-foreground hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
+          >
+            {label}
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
