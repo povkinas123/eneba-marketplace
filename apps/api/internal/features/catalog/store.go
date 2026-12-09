@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"eneba.local/monorepo/apps/api/internal/features/catalog/internal/catalogsql"
+	"eneba.local/monorepo/apps/api/internal/shared/productcopy"
 )
 
 var ErrProductNotFound = errors.New("catalog product not found")
@@ -97,6 +100,7 @@ func readProduct(ctx context.Context, queries *catalogsql.Queries, slug string) 
 		Description:      row.Description,
 		ActivationSteps:  row.ActivationSteps,
 	}
+	fillMissingProductCopy(&product)
 	images, err := queries.ListProductImages(ctx, row.ID)
 	if err != nil {
 		return Product{}, fmt.Errorf("list product images: %w", err)
@@ -122,6 +126,28 @@ func readProduct(ctx context.Context, queries *catalogsql.Queries, slug string) 
 		product.Genres = append(product.Genres, ProductTag(genre))
 	}
 	return product, nil
+}
+
+func fillMissingProductCopy(product *Product) {
+	missingDescription := product.Description == nil || strings.TrimSpace(*product.Description) == ""
+	missingActivation := !slices.ContainsFunc(product.ActivationSteps, func(step string) bool {
+		return strings.TrimSpace(step) != ""
+	})
+	if !missingDescription && !missingActivation {
+		return
+	}
+
+	var kind string
+	if product.Type != nil {
+		kind = *product.Type
+	}
+	description, steps := productcopy.ForProduct(product.Slug, product.Name, product.Platform, kind, product.Region)
+	if missingDescription && description != "" {
+		product.Description = &description
+	}
+	if missingActivation && len(steps) > 0 {
+		product.ActivationSteps = steps
+	}
 }
 
 func (s *Store) GetActiveProductOffers(ctx context.Context, slug string) ([]ProductOffer, error) {

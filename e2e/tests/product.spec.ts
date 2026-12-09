@@ -146,6 +146,41 @@ test("gallery supports keyboard selection and the page publishes product metadat
   expect(product).not.toHaveProperty("aggregateRating");
 });
 
+for (const product of [
+  {
+    slug: "demo-nintendo-02",
+    name: "Mosslight Harbor · Standard",
+    description: /ferry/i,
+    activation: /Nintendo eShop/i,
+  },
+  {
+    slug: "demo-gift-cards-11",
+    name: "Mosslight Harbor Gift Card · €5",
+    description: /€5\b/,
+    activation: /demo (?:code|key)/i,
+  },
+]) {
+  test(`${product.name} shows a description and activation steps`, async ({
+    page,
+  }) => {
+    await page.goto(`/p/${product.slug}`);
+    await expect(
+      page.getByRole("heading", { name: product.name, level: 1 }),
+    ).toBeVisible();
+    await expect(
+      page
+        .getByRole("region", { name: "About this product" })
+        .getByRole("paragraph"),
+    ).toHaveText(product.description);
+    const steps = page
+      .getByRole("region", { name: "How to activate" })
+      .getByRole("list");
+    await expect(steps).toBeVisible();
+    await expect(steps).toContainText(/Reveal key/i);
+    await expect(steps).toContainText(product.activation);
+  });
+}
+
 test("old product links redirect permanently and missing pages return a styled 404", async ({
   page,
   request,
