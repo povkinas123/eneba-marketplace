@@ -2,14 +2,18 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { AuthForm } from "./auth-form";
 
-const signUp = vi.hoisted(() => vi.fn());
+const { signIn, signUp } = vi.hoisted(() => ({
+  signIn: vi.fn(),
+  signUp: vi.fn(),
+}));
 
 vi.mock("@/lib/auth/client", () => ({
-  authClient: { signUp: { email: signUp } },
+  authClient: { signIn: { email: signIn }, signUp: { email: signUp } },
 }));
 
 afterEach(() => {
   cleanup();
+  signIn.mockReset();
   signUp.mockReset();
 });
 
@@ -52,7 +56,9 @@ it.each([
     });
     fireEvent.click(screen.getByRole("button", { name: "Create account" }));
 
-    expect((await screen.findByRole("status")).textContent).toBe(message);
+    expect((await screen.findByText(message)).getAttribute("role")).toBe(
+      "status",
+    );
     expect(signUp).toHaveBeenCalledWith({ name, email, password, callbackURL });
     expect(
       screen
@@ -76,5 +82,37 @@ it("keeps email-based account help out of demo sign-in", () => {
   rerender(<AuthForm mode="sign-in" minimumPasswordLength={8} />);
 
   expect(screen.getByRole("link", forgotPassword)).toBeTruthy();
-  expect(screen.getByRole("link", resendVerification)).toBeTruthy();
+  expect(screen.queryByRole("link", resendVerification)).toBeNull();
+});
+
+it("shows the password on demand and offers recovery after an unverified sign-in", async () => {
+  signIn.mockResolvedValue({ error: { code: "EMAIL_NOT_VERIFIED" } });
+  render(
+    <AuthForm mode="sign-in" minimumPasswordLength={12} returnTo="/cart" />,
+  );
+
+  const email = screen.getByLabelText("Email address");
+  const password = screen.getByLabelText("Password");
+  expect(email.getAttribute("autocomplete")).toBe("username");
+  fireEvent.change(email, { target: { value: "shopper@example.test" } });
+  fireEvent.change(password, { target: { value: "sample-password" } });
+  fireEvent.click(screen.getByRole("button", { name: "Show password" }));
+  expect(password.getAttribute("type")).toBe("text");
+  fireEvent.click(screen.getByRole("button", { name: "Hide password" }));
+  expect(password.getAttribute("type")).toBe("password");
+
+  fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+  expect(
+    screen.getByRole("button", { name: "Signing in…" }).matches(":disabled"),
+  ).toBe(true);
+
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Verify your email",
+  );
+  expect(email).toHaveProperty("value", "shopper@example.test");
+  expect(
+    screen
+      .getByRole("link", { name: "Resend verification email" })
+      .getAttribute("href"),
+  ).toBe("/verify-email?returnTo=%2Fcart");
 });
