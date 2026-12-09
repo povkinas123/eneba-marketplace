@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -14,6 +15,12 @@ func TestSyntheticSnapshot(t *testing.T) {
 	if len(value.Products) != 400 || len(value.HomeBlocks) != 5 || len(value.Offers) != 400 {
 		t.Fatalf("synthetic snapshot has %d products, %d home blocks and %d offers",
 			len(value.Products), len(value.HomeBlocks), len(value.Offers))
+	}
+
+	for _, product := range value.Products {
+		if product.Description == nil || strings.TrimSpace(*product.Description) == "" || len(product.ActivationSteps) == 0 {
+			t.Errorf("%s is missing a description or activation steps", product.Slug)
+		}
 	}
 
 	first := filepath.Join(t.TempDir(), "catalog.json")

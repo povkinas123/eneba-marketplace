@@ -3,6 +3,8 @@ package snapshot
 import (
 	"fmt"
 	"strings"
+
+	"eneba.local/monorepo/apps/api/internal/shared/productcopy"
 )
 
 const ProductsPerCategory = 80
@@ -31,12 +33,7 @@ func NewSynthetic() Snapshot {
 		Sellers: []Seller{{Slug: "demo-store", Name: "Demo Store", RatingHundredths: &rating}},
 		Banners: DemoBanners(),
 	}
-	titles := []string{
-		"Orbit Workshop", "Mosslight Harbor", "Anvil Moon", "Paper Caravan", "Quiet Current",
-		"Cinder Observatory", "Cloud Orchard", "Amber Circuit", "Tin Comet", "Tidal Library",
-		"Lantern Foundry", "Bramble Signal", "Saltglass Station", "Last Kite", "Fern Assembly",
-		"Indigo Switchyard", "Sundial County", "Pebble Relay", "Copper Meadow", "Stillwater Atlas",
-	}
+	titles := productcopy.DemoGameTitles()
 	editions := []string{"Standard", "Deluxe", "Complete", "Collector"}
 	denominations := []int{5, 10, 15, 20, 25, 30, 40, 50, 60, 75}
 	regions := []Region{
@@ -79,8 +76,10 @@ func NewSynthetic() Snapshot {
 			artDirectory := strings.ReplaceAll(strings.ToLower(title), " ", "-")
 			imageURL := "/seed/products/" + artDirectory + "/" + artFile
 			product.ImageURL = &imageURL
+			description, steps := productcopy.ForProduct(product.Slug, product.Name, product.Platform, product.Kind, product.Regions[0].Name)
+			product.Description, product.ActivationSteps = &description, steps
 			if product.Slug == "demo-nintendo-01" {
-				addOrbitWorkshopDetails(&product, imageURL)
+				addOrbitWorkshopGallery(&product, imageURL)
 			}
 			offer := Offer{ProductSlug: product.Slug, SellerSlug: "demo-store", PriceCents: price}
 			if product.Kind == "game" && index%5 == 0 {
@@ -99,18 +98,12 @@ func NewSynthetic() Snapshot {
 	return value
 }
 
-func addOrbitWorkshopDetails(product *Product, cover string) {
-	description := "Run a repair station above a distant world. Rebuild damaged ships, organize your tools, and keep the orbital workshop running as new jobs arrive."
-	product.Description = &description
+func addOrbitWorkshopGallery(product *Product, cover string) {
 	product.Gallery = []ProductImage{
 		{URL: cover, Alt: "An orbital workshop above a planet"},
 		{URL: "/seed/products/orbit-workshop/workshop.webp", Alt: "A workbench and repair tools inside the space workshop"},
 	}
-	product.ActivationSteps = []string{
-		"Open Nintendo eShop on your Nintendo Switch with the Nintendo Account you use to play.",
-		"Choose Enter Code and enter the download code supplied with your purchase.",
-		"Confirm the title and follow the prompts to download it.",
-	}
+
 }
 
 func DemoBanners() []Banner {

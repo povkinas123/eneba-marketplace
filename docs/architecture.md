@@ -153,6 +153,8 @@ PostgreSQL generates and indexes a normalized document from the product title an
 
 Homepage and store cards, search results, and suggestions link to `/p/[slug]`. The legacy `/product/[slug]` route permanently redirects to it. The product route and metadata share parallel, server-only Go reads from `GET /v1/products/{slug}` and `GET /v1/products/{slug}/offers`. The latter returns active offers ordered by price, seller slug, and offer ID, including zero-stock offers. Stock counts available keys per offer. Seller sales count quantities across placed and fulfilled orders.
 
+The catalog uses stored descriptions and activation steps when present. The product detail read fills each missing field using the same game and gift card copy as the synthetic snapshot generator. Demo gift card instructions explain how to reveal the sample code from a fulfilled order.
+
 On-demand ISR revalidates the page after 60 seconds. The data cache tags details with `product:<slug>` for one hour and offers with `product-offers:<slug>` for 60 seconds. An upstream 404 from either read returns the styled product 404 before rendering. Transient errors fail the render so revalidation can retry. The featured price and structured data use in-stock offers. The offer action sends the exact offer ID and its displayed price to the cart. [Product page ADR](adr/0014-product-page.md)
 
 ## Cart
