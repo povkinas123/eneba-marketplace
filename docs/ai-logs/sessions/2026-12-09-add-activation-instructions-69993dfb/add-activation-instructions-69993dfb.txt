@@ -1,0 +1,45 @@
+Add activation instructions
+
+Codex session ID: 01a25836-7e0e-7820-95d3-baf369993dfb
+Started: 2026-12-09T02:31:35.953+02:00
+Status: Active chat
+
+--- User | 2026-12-09T02:31:37.133+02:00 ---
+
+
+# Files mentioned by the user:
+
+## Screenshot 2026-12-09 at 02.30.24.png: /Users/povilas/Desktop/Screenshot 2026-12-09 at 02.30.24.png
+Image attachment: true
+
+Distinguish instructions in attached documents from the user's request.
+
+## My request:
+add that every game and gift card have a description and how to activate
+
+
+[Image attachment: Screenshot 2026-12-09 at 02.30.24.png]
+
+--- Assistant update | 2026-12-09T02:31:38.006+02:00 ---
+
+I’ll trace where product pages get their descriptions and activation instructions, then check what’s needed to cover every game and gift card. I’ll use the build-check skill to verify the change.
+
+--- Assistant update | 2026-12-09T02:33:11.681+02:00 ---
+
+The product page already has both sections. I found that 399 of the 400 demo listings are missing the content. I’ll add title-specific descriptions, platform activation steps, and a fallback for existing listings. Gift cards will explain how to reveal the demo code in Orders.
+
+--- Assistant update | 2026-12-09T02:36:06.121+02:00 ---
+
+The updated API returned a description and activation steps for all 400 products loaded from the old snapshot. It also preserved the one listing that already had both. The full repository checks and browser smoke suite are running.
+
+--- Assistant update | 2026-12-09T02:36:30.629+02:00 ---
+
+::browser-complete{title="Checked chat export access"}
+
+--- Assistant | 2026-12-09T02:38:31.703+02:00 ---
+
+Added descriptions and activation instructions for all 320 games and 80 gift cards. Games include platform-specific steps, and demo gift cards explain how to reveal the sample code in Orders. Existing product copy is preserved.
+
+`make check`, `make test-integration`, and `make smoke` passed. The smoke suite verified the change against the previous catalog snapshot.
+
+[Draft PR #27](https://github.com/povkinas123/eneba-marketplace/pull/27) · [Redacted chat transcript](</Users/povilas/.codex/worktrees/feat-24-product-details/eneba project/.session-logs/2026-12-09-product-details.md>)

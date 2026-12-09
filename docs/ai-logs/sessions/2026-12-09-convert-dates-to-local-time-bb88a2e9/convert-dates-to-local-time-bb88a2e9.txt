@@ -1,0 +1,46 @@
+Convert dates to local time
+
+Codex session ID: 01a257e6-20f4-73f0-9aca-38ecbb88a2e9
+Started: 2026-12-09T01:03:49.239+02:00
+Status: Active chat
+
+--- User | 2026-12-09T01:03:50.494+02:00 ---
+
+change dates to local time zone everywhere
+
+
+--- Assistant update | 2026-12-09T01:03:51.493+02:00 ---
+
+I’ll map where the project shows dates, then update those surfaces to use local time.
+
+--- Assistant update | 2026-12-09T01:04:32.184+02:00 ---
+
+The open checkout predates the marketplace UI. I’ll use a separate worktree from the latest `main`, where order dates are currently displayed in UTC.
+
+--- Assistant update | 2026-12-09T01:06:43.860+02:00 ---
+
+The changes now cover account sessions, order history, order details, purchased keys, and scraper retry messages. I’ll verify that timestamps crossing midnight show the correct local day and that release dates keep their calendar day.
+
+--- Assistant update | 2026-12-09T01:08:18.846+02:00 ---
+
+`make check` passed, and the browser suite verified local dates across all four account screens. I also checked that homepage release dates matched in Vilnius and Honolulu. The draft PR is open and GitHub CI is running.
+
+--- Assistant update | 2026-12-09T01:08:55.890+02:00 ---
+
+::browser-complete{title="Checked export availability"}
+
+--- Assistant update | 2026-12-09T01:12:27.855+02:00 ---
+
+GitHub passed the documentation and generated-file checks. Its build and browser jobs are still running, and the local suite is green.
+
+--- Assistant update | 2026-12-09T01:15:42.525+02:00 ---
+
+The hosted build and integration checks passed. The browser suite is the last check still running.
+
+--- Assistant | 2026-12-09T01:16:24.053+02:00 ---
+
+Account sessions, orders, and purchased keys now show dates and times in the browser’s local time zone. Server-rendered timestamps show labeled UTC until the browser takes over. Scraper retry deadlines use the machine’s local time zone, and product release dates keep their calendar day.
+
+`make check` and GitHub CI passed. Local browser smoke passed 36 tests, with 3 optional Stripe tests skipped. [Draft PR #17](https://github.com/povkinas123/eneba-marketplace/pull/17)
+
+I created the ignored [.session-logs directory](</Users/povilas/.codex/worktrees/feat-14-local-timezone/eneba project/.session-logs>). Native transcript export remains pending because it requires the turn to finish.

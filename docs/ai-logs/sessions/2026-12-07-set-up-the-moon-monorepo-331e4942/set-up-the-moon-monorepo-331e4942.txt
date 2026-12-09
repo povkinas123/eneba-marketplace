@@ -1,0 +1,376 @@
+Set up the Moon monorepo
+
+Codex session ID: 01a25133-77be-71e3-951d-ab35331e4942
+Started: 2026-12-07T17:50:57.215+02:00
+Status: Active chat
+
+--- User | 2026-12-07T17:50:58.743+02:00 ---
+
+Set up the monorepo: Moon, a Next.js 16 frontend written in strict TypeScript, and\
+a Go API, with Docker, a Makefile, docs and agent rules. Branch: feat/01-monorepo.\
+Structure both apps by feature (home, catalog, search, cart, checkout, orders, account,\
+auth). The browser only talks to Next.js; Next calls Go through one typed client\
+generated from OpenAPI.\
+\
+Plan, in this order:\
+\- .prototools pins (moon, node, pnpm, go) and the pnpm workspace with a catalog\
+\- .moon/ workspace, toolchains and task inheritance for typescript and go\
+\- apps/web: Next.js 16 App Router in TypeScript only (.ts/.tsx, next.config.ts), extending a\
+&#x20; strict packages/tsconfig preset, with src/app, src/features, src/lib\
+\- apps/api: Go module, Huma v2 on chi, cmd/api serving GET /v1/healthz and an \`openapi\`\
+&#x20; subcommand that writes packages/api-client/openapi.json\
+\- packages/api-client (openapi-typescript + openapi-fetch, createApiClient),\
+&#x20; lib/api/server.ts, lib/api/browser.ts and the app/api/v1/[...path] proxy\
+\- Dockerfiles, docker-compose.yml, Makefile\
+\- AGENTS.md, CLAUDE.md (only \`@AGENTS.md\`) and nested AGENTS.md files for apps/web,\
+&#x20; apps/api and packages/components. The root file must hold: a table of every make/moon\
+&#x20; command with when to run it; one branch per feature (naming, draft PRs, checks before\
+&#x20; ready, squash merge, definition of done); architecture rules; testing requirements per\
+&#x20; kind of change; which doc to update for which change; ADR rules (when, format,\
+&#x20; numbering, index row, same PR, supersede instead of edit); generated files; secrets;\
+&#x20; and session rules (plan mode first, export the chat log)\
+\- CONTRIBUTING.md, PR template, docs/architecture.md, docs/development.md, docs/adr\
+&#x20; template + ADRs 0001-0003\
+\
+For each file say what goes in it and why. Use current stable versions and verify them\
+(look them up, don't guess). Show how one call reaches /v1/healthz from a Server Component\
+and from a client component through the proxy. End with how you will verify that\
+\`make up\` serves both apps, that both call paths work, and that lint rejects a\
+cross-feature import, and list anything I need to decide.
+
+
+--- Assistant update | 2026-12-07T17:51:00.043+02:00 ---
+
+I’ll inspect the workspace and branch state, then verify the stable releases and sketch both health-check paths in the order you requested.
+
+--- Assistant update | 2026-12-07T17:52:08.523+02:00 ---
+
+The workspace is empty and has no Git repository. The release lookup also found a compatibility constraint: the OpenAPI generator requires TypeScript 5, so I’ll pin the newest compatible stable release. I’ll use the OpenAI Docs skill to verify the chat export rule.
+
+--- Assistant update | 2026-12-07T17:55:26.908+02:00 ---
+
+The plan now has a concrete network boundary. Compose will publish Next.js on localhost and keep Go on the Compose network. I’ll verify server rendering from the initial HTML and the browser path from a real click that requests the Next.js proxy.
+
+--- Assistant plan | 2026-12-07T17:56:00.170+02:00 ---
+
+# Monorepo bootstrap on `feat/01-monorepo`
+
+The workspace is empty and has no Git repository. Initialize it on `feat/01-monorepo`. The first working slice will render Go’s health status in a Next.js Server Component and let a user recheck it from a Client Component. Both paths use the same OpenAPI-generated types and client factory.
+
+## 1. Tool pins and pnpm workspace
+
+| File | Contents and purpose |
+| --- | --- |
+| `.prototools` | Pin Moon **2.6.8**, Node.js **26.14.0 LTS**, pnpm **12.26.0**, and Go **1.27.4** so host commands use the same tool versions across machines. |
+| `package.json` | Private workspace root with `packageManager: "pnpm@12.26.0"`. This gives package-manager tooling an explicit version. |
+| `pnpm-workspace.yaml` | Discover `apps/web` and `packages/*`. Define a catalog of exact external dependency versions and use `catalog:` in manifests. Use `workspace:*` for internal packages. |
+| `pnpm-lock.yaml` | Commit pnpm’s generated resolution so local bootstrap and Docker can use frozen installs. |
+| `.gitignore` | Ignore build and test outputs, local environment files, and `.session-logs/`. Track the lockfiles and generated OpenAPI artifacts. |
+
+Verified on **7 December 2026**. pnpm **12.26.0** is the official `latest` and `latest-12` release. The newer **12.27.0** is on `next-12`. Document Proto **0.64.2** as the bootstrap prerequisite. [Moon](https://github.com/moonrepo/moon/releases/tag/v2.6.8) · [Node.js](https://nodejs.org/en/download) · [pnpm tags](https://registry.npmjs.org/-/package/pnpm/dist-tags) · [Go](https://go.dev/dl/) · [Proto](https://github.com/moonrepo/proto/releases/tag/v0.64.2)
+
+The catalog will pin Next.js and `eslint-config-next` **16.5.1**, React and React DOM **19.3.1**, TypeScript **5.9.3**, ESLint **9.39.5**, `jiti` **2.7.0**, `eslint-plugin-boundaries` **7.4.5**, the TypeScript import resolver **4.4.6**, and Playwright **1.65.2**. Pin Node/React/React DOM types to **26.6.11 / 19.3.3 / 19.3.0**, and the Next environment markers `server-only` and `client-only` to **0.0.1**. TypeScript 5.9.3 is the newest stable release supported by the generator’s TypeScript 5 peer range. ESLint 9.39.5 satisfies the peer ranges of the plugins bundled with the Next preset. If the first lockfile resolution hits pnpm’s one-day age floor, use exact-version exclusions for the affected 16.5.1 packages and remove the exclusions once they age in. [Next.js npm metadata](https://registry.npmjs.org/next/latest) · [TypeScript](https://github.com/microsoft/TypeScript/releases/tag/v5.9.3) · [Generator peer range](https://registry.npmjs.org/openapi-typescript/latest) · [Next.js ESLint compatibility](https://nextjs.org/docs/app/api-reference/config/eslint) · [pnpm release-age controls](https://pnpm.io/supply-chain-security)
+
+## 2. Moon workspace and inheritance
+
+| File | Contents and purpose |
+| --- | --- |
+| `.moon/workspace.yml` | Register `web`, `api`, `api-client`, and `tsconfig` explicitly. Configure Git with `main` as the default base for future feature branches. |
+| `.moon/toolchains.yml` | Enable JavaScript with pnpm, plus Node, pnpm, TypeScript, and Go. Read runtime versions from `.prototools`. Keep TypeScript project-reference syncing off because these packages use workspace imports and a shared preset. |
+| `.moon/tasks/typescript.yml` | Inherit `typecheck` for `language: typescript`, with `tsc --noEmit` as the default. Web adds Next route type generation. |
+| `.moon/tasks/go.yml` | Inherit `lint`, `test`, and `build` for `language: go`. Lint checks formatting and runs `go vet`, tests run `go test ./...`, and build compiles the API binary. The API extends lint with its feature check. |
+
+Declare the web dependency on the client and preset, the client dependency on the preset, and the task edge from client generation to API schema export. Keep development, generation, and live smoke tasks uncached. [Moon toolchains](https://moonrepo.dev/docs/config/toolchain) · [Moon task inheritance](https://moonrepo.dev/docs/concepts/task-inheritance)
+
+## 3. Next.js frontend
+
+| File or path | Contents and purpose |
+| --- | --- |
+| `packages/tsconfig/package.json`, `strict.json` | Export a private preset with `strict`, `noUncheckedIndexedAccess`, `isolatedModules`, bundler module resolution, and `noEmit`. Both TypeScript projects extend it. |
+| `packages/tsconfig/moon.yml` | Register the preset as a config-only project so consumers can include it in their task inputs. |
+| `apps/web/package.json`, `moon.yml` | The manifest declares catalog and workspace dependencies. Moon supplies `dev`, `build`, `lint`, `typecheck`, and `smoke`, with `next typegen` before the web typecheck. |
+| `apps/web/tsconfig.json`, `next.config.ts` | Extend the preset with App Router types and the `@/*` alias. Enable standalone output, set the tracing root to the monorepo, and include the workspace API client in `transpilePackages`. Keep authored application and config code in `.ts` and `.tsx`. |
+| `apps/web/eslint.config.ts` | Apply Next’s Core Web Vitals and TypeScript rules. Resolve aliases and relative paths, and make sibling-feature imports, feature imports of `src/app`, and shared-lib imports of features errors. App routes may compose features. Run the ESLint CLI so violations fail lint. |
+| `apps/web/src/app/layout.tsx`, `page.tsx` | Provide the required root layout and compose the home feature at `/`. |
+| `apps/web/src/features/home/health-panel.tsx`, `health-button.tsx` | Render the server result in the panel. The client button has loading, success, and unavailable states for an on-demand recheck. |
+| `apps/web/src/features/{catalog,search,cart,checkout,orders,account,auth}/.gitkeep` | Track the other seven feature directories for subsequent branches. Shared transport belongs under `src/lib/api`. |
+
+[Next.js standalone output](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) · [ESLint TypeScript config](https://eslint.org/docs/latest/use/configure/configuration-files#typescript-configuration-files) · [Boundary rules](https://www.jsboundaries.dev/docs/rules/)
+
+## 4. Go API
+
+| File or path | Contents and purpose |
+| --- | --- |
+| `apps/api/go.mod`, `go.sum` | Define the executable Go module at `eneba.local/monorepo/apps/api` and record Huma **2.41.0**, chi **5.5.0**, and module checksums. |
+| `apps/api/moon.yml` | Inherit Go tasks and add `dev`, `openapi`, and the feature-boundary check in `lint`. |
+| `apps/api/cmd/api/main.go` | Start the HTTP server by default. `openapi` builds the same route registry without listening, and writes deterministic JSON to `../../packages/api-client/openapi.json` when run from `apps/api`. `--output` supports verification in a temporary directory. |
+| `apps/api/internal/httpapi/router.go`, `health.go`, `router_test.go` | Mount Huma on chi and register the full OpenAPI path `GET /v1/healthz`. Return HTTP `200` with `{"status":"ok"}`. Use `httptest` to assert the response and confirm that the same operation appears in the exported schema. Keep runtime schema and docs routes disabled. |
+| `apps/api/internal/features/{home,catalog,search,cart,checkout,orders,account,auth}/.gitkeep` | Track the eight business-feature directories. The health endpoint belongs to the HTTP infrastructure. |
+| `apps/api/internal/architecture/feature_imports_test.go` | Use Go’s standard parser to enforce sibling-feature boundaries in real source files and test fixtures. Feature code may use its own packages and shared code. Shared code cannot import a feature, and the HTTP composition layer can wire features together. |
+
+[Huma module release](https://pkg.go.dev/github.com/danielgtaylor/huma/v2@v2.41.0) · [chi module release](https://pkg.go.dev/github.com/go-chi/chi/v5@v5.5.0)
+
+## 5. Typed client and Next.js proxy
+
+| File | Contents and purpose |
+| --- | --- |
+| `packages/api-client/package.json`, `tsconfig.json`, `moon.yml` | Declare the private `@eneba/api-client` package, extend the strict preset, and order generation after `api:openapi`. Pin `openapi-typescript` **7.13.0** and `openapi-fetch` **0.17.0**. |
+| `packages/api-client/openapi.json`, `src/schema.generated.ts` | Commit the Go-emitted contract and its generated TypeScript `paths`. Both come from `make generate`. |
+| `packages/api-client/src/index.ts` | Export `createApiClient`, a thin wrapper around `createClient<paths>`, and the generated types. The caller supplies the base URL. |
+| `apps/web/src/lib/api/server.ts` | Mark the wrapper `server-only`. Read `API_ORIGIN` at request time, default to `http://127.0.0.1:8080` for host development, and make health calls uncached with a bounded timeout. |
+| `apps/web/src/lib/api/browser.ts` | Mark the wrapper `client-only`. Construct `${window.location.origin}/api` when called, so browser-only state is read after hydration. |
+| `apps/web/src/app/api/v1/[...path]/route.ts` | Await the catch-all params and allowlist `GET /api/v1/healthz`. Dispatch with the server wrapper’s typed `GET('/v1/healthz')` and return uncached JSON. Return `404` for unknown paths, `405` for unsupported writes, `502` for transport failure, and `504` for timeout. Each future operation gets an explicit typed dispatch entry. |
+
+- **Server Component.** The home panel awaits `connection()` and calls `createServerApiClient().GET('/v1/healthz')`. Within Compose the request goes to `http://api:8080/v1/healthz`, and Next renders the result in the initial HTML. The image build can run before Go starts.
+- **Client Component.** The button calls `createBrowserApiClient().GET('/v1/healthz')`. Its `/api` base sends the browser to the same-origin `/api/v1/healthz`. The Next route calls `createServerApiClient().GET('/v1/healthz')` and returns the result to the button.
+
+[OpenAPI client options](https://openapi-ts.dev/openapi-fetch/api) · [Next.js request-time rendering](https://nextjs.org/docs/app/api-reference/functions/connection) · [Route Handlers](https://nextjs.org/docs/app/api-reference/file-conventions/route)
+
+## 6. Docker and Make
+
+| File | Contents and purpose |
+| --- | --- |
+| `apps/web/Dockerfile` | Multistage build on `node:26.14.0-bookworm-slim`. Install exact pnpm and frozen dependencies from the repository root. Copy the standalone output and `.next/static` into the runtime tree. Run `apps/web/server.js` as a non-root user. |
+| `apps/api/Dockerfile` | Compile a static binary with `golang:1.27.4-bookworm` and copy it to `alpine:3.25.0`. Run as a non-root user and use the runtime’s `wget` for the HTTP health probe. |
+| `.dockerignore` | Keep Git data, dependency caches, local builds, environment files, and session logs out of the build context. |
+| `docker-compose.yml` | Start both images with HTTP health checks. Publish web on `127.0.0.1:3000`. Bind Go to port `8080` inside its container with no host port mapping. Set web’s `API_ORIGIN=http://api:8080` and wait for API health before starting web. |
+| `Makefile` | Expose the commands below. Delegate project work to Moon. `make up` runs `docker compose up --build --wait` and needs only Docker Compose. |
+
+All three image tags were verified for Linux amd64 and arm64. [Node images](https://hub.docker.com/_/node/tags?name=26.14.0-bookworm-slim) · [Go images](https://hub.docker.com/_/golang/tags?name=1.27.4-bookworm) · [Alpine images](https://hub.docker.com/_/alpine/tags?name=3.25.0)
+
+| Make command | Moon command | When to run |
+| --- | --- | --- |
+| `make bootstrap` | — | Install pinned tools and frozen dependencies on a fresh checkout. |
+| `make dev` | `moon run web:dev api:dev` | Run both apps directly on the host. |
+| `make up`, `make down`, `make logs` | — | Build and start Compose, stop it, or inspect service logs. |
+| `make lint` | `moon run web:lint api:lint` | Check source and feature boundaries. |
+| `make typecheck` | `moon run web:typecheck api-client:typecheck` | Check application, route, and contract types. |
+| `make test` | `moon run api:test` | Run Go unit, HTTP, and architecture tests. |
+| `make build` | `moon run web:build api:build` | Verify both production builds. |
+| `make generate` | `moon run api-client:generate`, which runs `api:openapi` first | Refresh the contract and client after a Go API change. Run `moon run api:openapi` on its own to inspect the schema. |
+| `make check-generated` | — | Regenerate both artifacts in a temporary directory and compare them byte-for-byte with the working files. |
+| `make check` | — | Run lint, typecheck, test, build, and the drift check in sequence before marking a PR ready. |
+| `make smoke` | `moon run web:smoke` | Run Chromium against the healthy Compose stack. Document the one-time browser install in development setup. |
+
+## 7. Agent rules and contributor docs
+
+| File | Contents and purpose |
+| --- | --- |
+| `AGENTS.md` | Hold the full Make/Moon command table and the definition of done. Require one branch per feature, `feat/<NN>-<slug>` from `main`, an early draft PR, green checks and current docs before ready, review, and squash merge. Document feature boundaries, browser → Next → Go, generated-file ownership, and secret handling. Require reading the applicable nested rules, starting sessions in plan mode, and exporting a redacted chat log at handoff to ignored `.session-logs/` using the client’s export function. |
+| `CLAUDE.md` | Contain exactly one line, `@AGENTS.md`, so both tools start from the same rules. |
+| `apps/web/AGENTS.md` | Cover strict App Router conventions, web feature boundaries, server/client API imports, and UI test expectations. |
+| `apps/api/AGENTS.md` | Cover Go feature boundaries, Huma route registration, HTTP tests, and contract regeneration. |
+| `packages/components/AGENTS.md` | Reserve the package for reusable UI primitives independent of app features and API clients. |
+| `CONTRIBUTING.md` | Explain the contributor flow from bootstrap and draft PR through ready, review, squash merge, and branch cleanup. |
+| `.github/pull_request_template.md` | Collect the change summary, verification evidence, and links to any updated docs, ADRs, and generated artifacts. |
+| `docs/architecture.md` | Document feature ownership, import direction, the two health request paths, and the private Go service. |
+| `docs/development.md` | Document prerequisites and pins, environment variables, ports, host and Docker startup, tests, regeneration, and troubleshooting. |
+| `docs/adr/README.md`, `template.md` | Index ADR number, title, status, date, and replacement. Provide a template for context, decision, alternatives, and consequences. |
+| `docs/adr/0001-moon-monorepo.md`, `0002-feature-slices.md`, `0003-openapi-and-next-proxy.md` | Record why the repo uses Moon and pinned tools, feature boundaries in both apps, and a Go-owned OpenAPI contract behind Next.js. |
+
+In `AGENTS.md`, map UI changes to lint, typecheck, and relevant interaction tests. Map Go behavior to package tests, HTTP behavior to `httptest`, contract changes to regeneration plus both smoke paths, tooling changes to a clean bootstrap or Compose build, and docs changes to link review. Send boundary and transport changes to `docs/architecture.md`, setup and commands to `docs/development.md`, and contribution workflow changes to `CONTRIBUTING.md`. Record durable decisions in the next zero-padded ADR with an index row in the same PR. Supersede a decision with a new ADR and update the index to point to it. Commit regenerated contract artifacts with their source changes. Keep secrets in local environment or secret stores and out of client code, images, Git, and exported logs. [Codex export](https://learn.chatgpt.com/docs/developer-commands#export-a-conversation-with-export) · [Claude Code export](https://code.claude.com/docs/en/commands)
+
+## Verification and decisions
+
+### Compose startup
+
+Run `make up` from a clean checkout, then confirm both services are healthy with `docker compose ps`. Request `http://127.0.0.1:3000/` from the host and `http://api:8080/v1/healthz` from inside Compose. Assert `200` on both and confirm Go has no published host port.
+
+### Server Component path
+
+Use `apps/web/playwright.config.ts` to target the running Compose web service. In `apps/web/tests/health.spec.ts`, load `/` with JavaScript disabled and assert the rendered server status is `ok`. This verifies the server call independently of client hydration.
+
+### Client Component proxy path
+
+In the same smoke test, open a JavaScript-enabled Chromium page, click the health button, and assert the browser sends `GET /api/v1/healthz` to the Next origin and renders `ok` from its `200` JSON response. Also assert unknown routes return `404` and `POST` returns `405`.
+
+### Cross-feature lint
+
+Run `make lint` on clean source, then feed ESLint a synthetic `search` file that imports the home health button through `@/features/...` and again through a relative path. Require a nonzero exit and the feature-boundary rule in the output. The Go architecture test must reject an equivalent `search` → `home` import and accept same-feature imports. Finish with `make check`, `make smoke`, and confirmation that verification leaves the tracked files unchanged.
+
+### Decisions for you
+
+None are required for local setup. Publishing a draft PR would require the GitHub repository and a configured Git author identity. If you have a canonical Go module path, supply it before publishing so the bootstrap can use it in place of `eneba.local/monorepo/apps/api`.
+
+
+--- User | 2026-12-07T17:58:26.589+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Monorepo bootstrap on `feat/01-monorepo`
+
+The workspace is empty and has no Git repository. Initialize it on `feat/01-monorepo`. The first working slice will render Go’s health status in a Next.js Server Component and let a user recheck it from a Client Component. Both paths use the same OpenAPI-generated types and client factory.
+
+## 1. Tool pins and pnpm workspace
+
+| File | Contents and purpose |
+| --- | --- |
+| `.prototools` | Pin Moon **2.6.8**, Node.js **26.14.0 LTS**, pnpm **12.26.0**, and Go **1.27.4** so host commands use the same tool versions across machines. |
+| `package.json` | Private workspace root with `packageManager: "pnpm@12.26.0"`. This gives package-manager tooling an explicit version. |
+| `pnpm-workspace.yaml` | Discover `apps/web` and `packages/*`. Define a catalog of exact external dependency versions and use `catalog:` in manifests. Use `workspace:*` for internal packages. |
+| `pnpm-lock.yaml` | Commit pnpm’s generated resolution so local bootstrap and Docker can use frozen installs. |
+| `.gitignore` | Ignore build and test outputs, local environment files, and `.session-logs/`. Track the lockfiles and generated OpenAPI artifacts. |
+
+Verified on **7 December 2026**. pnpm **12.26.0** is the official `latest` and `latest-12` release. The newer **12.27.0** is on `next-12`. Document Proto **0.64.2** as the bootstrap prerequisite. [Moon](https://github.com/moonrepo/moon/releases/tag/v2.6.8) · [Node.js](https://nodejs.org/en/download) · [pnpm tags](https://registry.npmjs.org/-/package/pnpm/dist-tags) · [Go](https://go.dev/dl/) · [Proto](https://github.com/moonrepo/proto/releases/tag/v0.64.2)
+
+The catalog will pin Next.js and `eslint-config-next` **16.5.1**, React and React DOM **19.3.1**, TypeScript **5.9.3**, ESLint **9.39.5**, `jiti` **2.7.0**, `eslint-plugin-boundaries` **7.4.5**, the TypeScript import resolver **4.4.6**, and Playwright **1.65.2**. Pin Node/React/React DOM types to **26.6.11 / 19.3.3 / 19.3.0**, and the Next environment markers `server-only` and `client-only` to **0.0.1**. TypeScript 5.9.3 is the newest stable release supported by the generator’s TypeScript 5 peer range. ESLint 9.39.5 satisfies the peer ranges of the plugins bundled with the Next preset. If the first lockfile resolution hits pnpm’s one-day age floor, use exact-version exclusions for the affected 16.5.1 packages and remove the exclusions once they age in. [Next.js npm metadata](https://registry.npmjs.org/next/latest) · [TypeScript](https://github.com/microsoft/TypeScript/releases/tag/v5.9.3) · [Generator peer range](https://registry.npmjs.org/openapi-typescript/latest) · [Next.js ESLint compatibility](https://nextjs.org/docs/app/api-reference/config/eslint) · [pnpm release-age controls](https://pnpm.io/supply-chain-security)
+
+## 2. Moon workspace and inheritance
+
+| File | Contents and purpose |
+| --- | --- |
+| `.moon/workspace.yml` | Register `web`, `api`, `api-client`, and `tsconfig` explicitly. Configure Git with `main` as the default base for future feature branches. |
+| `.moon/toolchains.yml` | Enable JavaScript with pnpm, plus Node, pnpm, TypeScript, and Go. Read runtime versions from `.prototools`. Keep TypeScript project-reference syncing off because these packages use workspace imports and a shared preset. |
+| `.moon/tasks/typescript.yml` | Inherit `typecheck` for `language: typescript`, with `tsc --noEmit` as the default. Web adds Next route type generation. |
+| `.moon/tasks/go.yml` | Inherit `lint`, `test`, and `build` for `language: go`. Lint checks formatting and runs `go vet`, tests run `go test ./...`, and build compiles the API binary. The API extends lint with its feature check. |
+
+Declare the web dependency on the client and preset, the client dependency on the preset, and the task edge from client generation to API schema export. Keep development, generation, and live smoke tasks uncached. [Moon toolchains](https://moonrepo.dev/docs/config/toolchain) · [Moon task inheritance](https://moonrepo.dev/docs/concepts/task-inheritance)
+
+## 3. Next.js frontend
+
+| File or path | Contents and purpose |
+| --- | --- |
+| `packages/tsconfig/package.json`, `strict.json` | Export a private preset with `strict`, `noUncheckedIndexedAccess`, `isolatedModules`, bundler module resolution, and `noEmit`. Both TypeScript projects extend it. |
+| `packages/tsconfig/moon.yml` | Register the preset as a config-only project so consumers can include it in their task inputs. |
+| `apps/web/package.json`, `moon.yml` | The manifest declares catalog and workspace dependencies. Moon supplies `dev`, `build`, `lint`, `typecheck`, and `smoke`, with `next typegen` before the web typecheck. |
+| `apps/web/tsconfig.json`, `next.config.ts` | Extend the preset with App Router types and the `@/*` alias. Enable standalone output, set the tracing root to the monorepo, and include the workspace API client in `transpilePackages`. Keep authored application and config code in `.ts` and `.tsx`. |
+| `apps/web/eslint.config.ts` | Apply Next’s Core Web Vitals and TypeScript rules. Resolve aliases and relative paths, and make sibling-feature imports, feature imports of `src/app`, and shared-lib imports of features errors. App routes may compose features. Run the ESLint CLI so violations fail lint. |
+| `apps/web/src/app/layout.tsx`, `page.tsx` | Provide the required root layout and compose the home feature at `/`. |
+| `apps/web/src/features/home/health-panel.tsx`, `health-button.tsx` | Render the server result in the panel. The client button has loading, success, and unavailable states for an on-demand recheck. |
+| `apps/web/src/features/{catalog,search,cart,checkout,orders,account,auth}/.gitkeep` | Track the other seven feature directories for subsequent branches. Shared transport belongs under `src/lib/api`. |
+
+[Next.js standalone output](https://nextjs.org/docs/app/api-reference/config/next-config-js/output) · [ESLint TypeScript config](https://eslint.org/docs/latest/use/configure/configuration-files#typescript-configuration-files) · [Boundary rules](https://www.jsboundaries.dev/docs/rules/)
+
+## 4. Go API
+
+| File or path | Contents and purpose |
+| --- | --- |
+| `apps/api/go.mod`, `go.sum` | Define the executable Go module at `eneba.local/monorepo/apps/api` and record Huma **2.41.0**, chi **5.5.0**, and module checksums. |
+| `apps/api/moon.yml` | Inherit Go tasks and add `dev`, `openapi`, and the feature-boundary check in `lint`. |
+| `apps/api/cmd/api/main.go` | Start the HTTP server by default. `openapi` builds the same route registry without listening, and writes deterministic JSON to `../../packages/api-client/openapi.json` when run from `apps/api`. `--output` supports verification in a temporary directory. |
+| `apps/api/internal/httpapi/router.go`, `health.go`, `router_test.go` | Mount Huma on chi and register the full OpenAPI path `GET /v1/healthz`. Return HTTP `200` with `{"status":"ok"}`. Use `httptest` to assert the response and confirm that the same operation appears in the exported schema. Keep runtime schema and docs routes disabled. |
+| `apps/api/internal/features/{home,catalog,search,cart,checkout,orders,account,auth}/.gitkeep` | Track the eight business-feature directories. The health endpoint belongs to the HTTP infrastructure. |
+| `apps/api/internal/architecture/feature_imports_test.go` | Use Go’s standard parser to enforce sibling-feature boundaries in real source files and test fixtures. Feature code may use its own packages and shared code. Shared code cannot import a feature, and the HTTP composition layer can wire features together. |
+
+[Huma module release](https://pkg.go.dev/github.com/danielgtaylor/huma/v2@v2.41.0) · [chi module release](https://pkg.go.dev/github.com/go-chi/chi/v5@v5.5.0)
+
+## 5. Typed client and Next.js proxy
+
+| File | Contents and purpose |
+| --- | --- |
+| `packages/api-client/package.json`, `tsconfig.json`, `moon.yml` | Declare the private `@eneba/api-client` package, extend the strict preset, and order generation after `api:openapi`. Pin `openapi-typescript` **7.13.0** and `openapi-fetch` **0.17.0**. |
+| `packages/api-client/openapi.json`, `src/schema.generated.ts` | Commit the Go-emitted contract and its generated TypeScript `paths`. Both come from `make generate`. |
+| `packages/api-client/src/index.ts` | Export `createApiClient`, a thin wrapper around `createClient<paths>`, and the generated types. The caller supplies the base URL. |
+| `apps/web/src/lib/api/server.ts` | Mark the wrapper `server-only`. Read `API_ORIGIN` at request time, default to `http://127.0.0.1:8080` for host development, and make health calls uncached with a bounded timeout. |
+| `apps/web/src/lib/api/browser.ts` | Mark the wrapper `client-only`. Construct `${window.location.origin}/api` when called, so browser-only state is read after hydration. |
+| `apps/web/src/app/api/v1/[...path]/route.ts` | Await the catch-all params and allowlist `GET /api/v1/healthz`. Dispatch with the server wrapper’s typed `GET('/v1/healthz')` and return uncached JSON. Return `404` for unknown paths, `405` for unsupported writes, `502` for transport failure, and `504` for timeout. Each future operation gets an explicit typed dispatch entry. |
+
+- **Server Component.** The home panel awaits `connection()` and calls `createServerApiClient().GET('/v1/healthz')`. Within Compose the request goes to `http://api:8080/v1/healthz`, and Next renders the result in the initial HTML. The image build can run before Go starts.
+- **Client Component.** The button calls `createBrowserApiClient().GET('/v1/healthz')`. Its `/api` base sends the browser to the same-origin `/api/v1/healthz`. The Next route calls `createServerApiClient().GET('/v1/healthz')` and returns the result to the button.
+
+[OpenAPI client options](https://openapi-ts.dev/openapi-fetch/api) · [Next.js request-time rendering](https://nextjs.org/docs/app/api-reference/functions/connection) · [Route Handlers](https://nextjs.org/docs/app/api-reference/file-conventions/route)
+
+## 6. Docker and Make
+
+| File | Contents and purpose |
+| --- | --- |
+| `apps/web/Dockerfile` | Multistage build on `node:26.14.0-bookworm-slim`. Install exact pnpm and frozen dependencies from the repository root. Copy the standalone output and `.next/static` into the runtime tree. Run `apps/web/server.js` as a non-root user. |
+| `apps/api/Dockerfile` | Compile a static binary with `golang:1.27.4-bookworm` and copy it to `alpine:3.25.0`. Run as a non-root user and use the runtime’s `wget` for the HTTP health probe. |
+| `.dockerignore` | Keep Git data, dependency caches, local builds, environment files, and session logs out of the build context. |
+| `docker-compose.yml` | Start both images with HTTP health checks. Publish web on `127.0.0.1:3000`. Bind Go to port `8080` inside its container with no host port mapping. Set web’s `API_ORIGIN=http://api:8080` and wait for API health before starting web. |
+| `Makefile` | Expose the commands below. Delegate project work to Moon. `make up` runs `docker compose up --build --wait` and needs only Docker Compose. |
+
+All three image tags were verified for Linux amd64 and arm64. [Node images](https://hub.docker.com/_/node/tags?name=26.14.0-bookworm-slim) · [Go images](https://hub.docker.com/_/golang/tags?name=1.27.4-bookworm) · [Alpine images](https://hub.docker.com/_/alpine/tags?name=3.25.0)
+
+| Make command | Moon command | When to run |
+| --- | --- | --- |
+| `make bootstrap` | — | Install pinned tools and frozen dependencies on a fresh checkout. |
+| `make dev` | `moon run web:dev api:dev` | Run both apps directly on the host. |
+| `make up`, `make down`, `make logs` | — | Build and start Compose, stop it, or inspect service logs. |
+| `make lint` | `moon run web:lint api:lint` | Check source and feature boundaries. |
+| `make typecheck` | `moon run web:typecheck api-client:typecheck` | Check application, route, and contract types. |
+| `make test` | `moon run api:test` | Run Go unit, HTTP, and architecture tests. |
+| `make build` | `moon run web:build api:build` | Verify both production builds. |
+| `make generate` | `moon run api-client:generate`, which runs `api:openapi` first | Refresh the contract and client after a Go API change. Run `moon run api:openapi` on its own to inspect the schema. |
+| `make check-generated` | — | Regenerate both artifacts in a temporary directory and compare them byte-for-byte with the working files. |
+| `make check` | — | Run lint, typecheck, test, build, and the drift check in sequence before marking a PR ready. |
+| `make smoke` | `moon run web:smoke` | Run Chromium against the healthy Compose stack. Document the one-time browser install in development setup. |
+
+## 7. Agent rules and contributor docs
+
+| File | Contents and purpose |
+| --- | --- |
+| `AGENTS.md` | Hold the full Make/Moon command table and the definition of done. Require one branch per feature, `feat/<NN>-<slug>` from `main`, an early draft PR, green checks and current docs before ready, review, and squash merge. Document feature boundaries, browser → Next → Go, generated-file ownership, and secret handling. Require reading the applicable nested rules, starting sessions in plan mode, and exporting a redacted chat log at handoff to ignored `.session-logs/` using the client’s export function. |
+| `CLAUDE.md` | Contain exactly one line, `@AGENTS.md`, so both tools start from the same rules. |
+| `apps/web/AGENTS.md` | Cover strict App Router conventions, web feature boundaries, server/client API imports, and UI test expectations. |
+| `apps/api/AGENTS.md` | Cover Go feature boundaries, Huma route registration, HTTP tests, and contract regeneration. |
+| `packages/components/AGENTS.md` | Reserve the package for reusable UI primitives independent of app features and API clients. |
+| `CONTRIBUTING.md` | Explain the contributor flow from bootstrap and draft PR through ready, review, squash merge, and branch cleanup. |
+| `.github/pull_request_template.md` | Collect the change summary, verification evidence, and links to any updated docs, ADRs, and generated artifacts. |
+| `docs/architecture.md` | Document feature ownership, import direction, the two health request paths, and the private Go service. |
+| `docs/development.md` | Document prerequisites and pins, environment variables, ports, host and Docker startup, tests, regeneration, and troubleshooting. |
+| `docs/adr/README.md`, `template.md` | Index ADR number, title, status, date, and replacement. Provide a template for context, decision, alternatives, and consequences. |
+| `docs/adr/0001-moon-monorepo.md`, `0002-feature-slices.md`, `0003-openapi-and-next-proxy.md` | Record why the repo uses Moon and pinned tools, feature boundaries in both apps, and a Go-owned OpenAPI contract behind Next.js. |
+
+In `AGENTS.md`, map UI changes to lint, typecheck, and relevant interaction tests. Map Go behavior to package tests, HTTP behavior to `httptest`, contract changes to regeneration plus both smoke paths, tooling changes to a clean bootstrap or Compose build, and docs changes to link review. Send boundary and transport changes to `docs/architecture.md`, setup and commands to `docs/development.md`, and contribution workflow changes to `CONTRIBUTING.md`. Record durable decisions in the next zero-padded ADR with an index row in the same PR. Supersede a decision with a new ADR and update the index to point to it. Commit regenerated contract artifacts with their source changes. Keep secrets in local environment or secret stores and out of client code, images, Git, and exported logs. [Codex export](https://learn.chatgpt.com/docs/developer-commands#export-a-conversation-with-export) · [Claude Code export](https://code.claude.com/docs/en/commands)
+
+## Verification and decisions
+
+### Compose startup
+
+Run `make up` from a clean checkout, then confirm both services are healthy with `docker compose ps`. Request `http://127.0.0.1:3000/` from the host and `http://api:8080/v1/healthz` from inside Compose. Assert `200` on both and confirm Go has no published host port.
+
+### Server Component path
+
+Use `apps/web/playwright.config.ts` to target the running Compose web service. In `apps/web/tests/health.spec.ts`, load `/` with JavaScript disabled and assert the rendered server status is `ok`. This verifies the server call independently of client hydration.
+
+### Client Component proxy path
+
+In the same smoke test, open a JavaScript-enabled Chromium page, click the health button, and assert the browser sends `GET /api/v1/healthz` to the Next origin and renders `ok` from its `200` JSON response. Also assert unknown routes return `404` and `POST` returns `405`.
+
+### Cross-feature lint
+
+Run `make lint` on clean source, then feed ESLint a synthetic `search` file that imports the home health button through `@/features/...` and again through a relative path. Require a nonzero exit and the feature-boundary rule in the output. The Go architecture test must reject an equivalent `search` → `home` import and accept same-feature imports. Finish with `make check`, `make smoke`, and confirmation that verification leaves the tracked files unchanged.
+
+### Decisions for you
+
+None are required for local setup. Publishing a draft PR would require the GitHub repository and a configured Git author identity. If you have a canonical Go module path, supply it before publishing so the bootstrap can use it in place of `eneba.local/monorepo/apps/api`.
+
+
+
+--- Assistant update | 2026-12-07T17:58:28.047+02:00 ---
+
+I’ll initialize `feat/01-monorepo`, build out the Go API, web app, and docs in parallel, then run the checks against the assembled repo.
+
+--- Assistant update | 2026-12-07T18:02:49.368+02:00 ---
+
+The scaffold and contributor docs are in place, and the pinned tools are installed. Dependency installation is still running. Once it finishes, I’ll generate the contract and check that Moon runs the full pipeline.
+
+--- Assistant update | 2026-12-07T18:06:29.488+02:00 ---
+
+Go tests passed, and the API image built successfully. pnpm needed temporary exclusions for the exact Next.js 16.5.1 packages published today. The release-age check still applies to the rest of the catalog.
+
+--- Assistant update | 2026-12-07T18:09:43.366+02:00 ---
+
+`make check` passed, and the lint probes rejected cross-feature imports in both apps. The first container build captured the web route before its error-response fix. I’m rerunning `make up` from the clean commit.
+
+--- Assistant update | 2026-12-07T18:10:41.239+02:00 ---
+
+Both Compose services are healthy, and all three Chromium tests passed. The host development check caught one more issue: Next.js appended managed text to the tracked web agent guide. I’ll disable those automatic edits and rerun the checks.
+
+--- Assistant | 2026-12-07T18:11:39.043+02:00 ---
+
+Implemented the Moon monorepo on `feat/01-monorepo` in local commit `ff3f4d7`. The working tree is clean. The scaffold includes strict TypeScript Next.js 16, a Go API, the generated OpenAPI client, Docker, Make, and the contributor docs and agent rules.
+
+### Compose startup
+
+`make up` built both apps and left them healthy. Next.js is running at [http://127.0.0.1:3000](http://127.0.0.1:3000/). Go returned `200` from inside Compose and remains private to that network.
+
+### Health call paths
+
+All three `make smoke` tests passed. Chromium confirmed the Server Component rendered `ok` with JavaScript disabled and the browser button returned `ok` through the same-origin `/api/v1/healthz` proxy. Unknown paths returned `404`, and unsupported writes returned `405`.
+
+### Cross-feature lint
+
+ESLint rejected both alias and relative imports from `search` to `home`. The Go architecture check rejected the equivalent import. `make bootstrap`, `make dev`, and `make check` also passed.
+
+Next.js’s automatic agent-guide edits are disabled so `make dev` preserves the tracked instructions. pnpm’s temporary release-age exclusions are limited to the exact Next.js 16.5.1 packages. [Development guide](</Users/povilas/Desktop/eneba project/docs/development.md>) · [Agent rules](</Users/povilas/Desktop/eneba project/AGENTS.md>)

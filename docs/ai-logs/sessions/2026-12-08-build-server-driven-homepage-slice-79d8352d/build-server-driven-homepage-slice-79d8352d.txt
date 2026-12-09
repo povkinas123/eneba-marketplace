@@ -1,0 +1,819 @@
+Build server-driven homepage slice
+
+Codex session ID: 01a254fa-e933-7540-b98e-87a279d8352d
+Started: 2026-12-08T11:27:39.573+02:00
+Status: Active chat
+
+--- User | 2026-12-08T11:27:41.259+02:00 ---
+
+&#x20;Build the homepage from server-driven blocks: the API decides which blocks show and\
+in what order, each block has its own backend module and data source, and the frontend\
+hardcodes nothing. Build it as one vertical slice (Go feature -> make gen -> web\
+feature -> route -> e2e). Branch: feat/06a-homepage.\
+\
+Plan the slice in order:\
+\- internal/home: GET /v1/home (layout from home.home_blocks)\
+\- one provider package per block under internal/home/blocks/: hero_banner, deals,\
+&#x20; bestsellers (materialized view + scheduled refresh), new_releases, category_tiles\
+\- Huma models, then make gen\
+\- features/home: block registry; one Server Component per block, each with its own\
+&#x20; Suspense skeleton and error boundary; queries.ts with cache tags\
+\- app/(shop)/page.tsx\
+\
+Show the JSON for GET /v1/home and for one block. Explain what happens with an unknown\
+block type and with a failing block. Map each block to the Eneba homepage section it\
+imitates (docs/design/eneba-reference.md). Tests: Go provider tests; an e2e spec proving\
+the order comes from the DB (reorder or disable a row and the page changes); axe.
+Create `feat/06a-homepage` from `main` at commit `5ca3195`
+
+
+--- Assistant update | 2026-12-08T11:27:42.744+02:00 ---
+
+I’ll inspect `main` at `5ca3195`, trace the Go-to-web path, and use the repository’s Eneba reference to map the five blocks. Then I’ll lay out the slice in implementation order with example JSON and verification steps.
+
+--- Assistant update | 2026-12-08T11:29:48.655+02:00 ---
+
+The slice will use stored discount reference prices and editorial release dates. Bestsellers will show an empty state until orders exist. I also found that the current smoke tests expect the prototype health panel on `/`, so the plan will preserve that coverage on a separate route.
+
+--- Assistant plan | 2026-12-08T11:31:11.275+02:00 ---
+
+# Server-driven homepage on `feat/06a-homepage`
+
+## Summary
+
+Create `feat/06a-homepage` from `main` at verified commit `5ca3195` in a dedicated worktree. Build one vertical slice from PostgreSQL through Go and the generated client to the Next.js homepage and Playwright. PostgreSQL owns block visibility, order, titles, and content. The frontend registry maps known block types to renderers.
+
+## Implementation order
+
+1. **Go feature and data.** Add a Goose migration for `home.home_blocks` with a stable text ID, unique open-ended type, title, enabled flag, and deferrable unique position. Insert the five default layout rows once so reseeding content preserves layout edits. Add one provider package per block under `apps/api/internal/features/home/blocks/` and enable the existing home sqlc configuration.
+
+   | Block | Provider data | Eneba homepage analogue |
+   | --- | --- | --- |
+   | `hero_banner` | Active `home.banners` in position order, using the existing project artwork | Top promotional carousel |
+   | `deals` | Active, in-stock offers with current price below stored MSRP. Select the cheapest qualifying offer per product and sort by discount percentage, then slug. | Cheap Games promotion and product cards |
+   | `bestsellers` | Materialized view of units sold in placed or fulfilled orders over the past 30 days. Join live catalog availability and prices. Sort by units sold, then slug. | Top games and bestselling gift-card rows |
+   | `new_releases` | Editorial dates in `home.new_releases`. Show available products released by today, newest first, then slug. | Upcoming games discovery section, adapted for released titles |
+   | `category_tiles` | Active `home.sections` titles in position order | Categories grid |
+
+   Use the repo’s theme and card anatomy from `docs/design/eneba-reference.md`. The mappings describe the role each section plays on the reference storefront. [Eneba homepage](https://www.eneba.com/us/)
+
+   Retain snapshot MSRP in a nullable offer column and seed release dates only for synthetic games. Cap each product row at eight cards. Bestsellers shows an empty state until sales exist. Refresh its populated, uniquely indexed view concurrently at API startup and every five minutes. Use a bounded refresh context and a PostgreSQL advisory lock across replicas. Log failures, serve the last successful view, and stop the worker before closing the pool. [PostgreSQL refresh documentation](https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html)
+
+2. **Huma and generation.** Register `GET /v1/home` and five separately typed `GET /v1/home/blocks/<type>` operations. The layout queries enabled rows in position order. Each payload handler checks that its block is enabled and calls only its own provider. Use product arrays for the three product rows, banner and tile arrays for the other two, and EUR integer cents for prices. Deals includes `msrp_cents` and New Releases includes `released_on`. Register the same operations during OpenAPI export without connecting to Postgres. Run `make generate-sqlc` and `make generate`, the repo’s contract generation target, and commit the generated files.
+
+3. **Web feature.** In `features/home/queries.ts`, call Go through the typed server wrapper. Read layout with `no-store` so a fresh request sees a committed reorder or disable. Cache successful block payloads for revalidation after 60 seconds with `home:block:<id>` tags. Render each known descriptor in API order with its own async Server Component, Suspense skeleton, and error boundary instance. Reuse shared `ProductCard` and display MSRP as a labelled reference price. Category tiles are informational until local listing routes exist. [Next.js fetch caching](https://nextjs.org/docs/app/api-reference/functions/fetch) · [Next.js component error boundaries](https://nextjs.org/docs/app/api-reference/functions/catchError)
+
+4. **Route and packaging.** Compose the feature in `app/(shop)/page.tsx` at request time so the build can run without Go. Move the prototype health panel to `/health`, update its links and smoke assertions, and copy `public` into the standalone web image so the seeded banners load in Compose.
+
+## API examples and failure behavior
+
+`GET /v1/home`
+
+```json
+{
+  "blocks": [
+    { "id": "hero-banner", "type": "hero_banner", "title": "Featured offers" },
+    { "id": "deals", "type": "deals", "title": "Deals" },
+    { "id": "bestsellers", "type": "bestsellers", "title": "Bestsellers" },
+    { "id": "new-releases", "type": "new_releases", "title": "New releases" },
+    { "id": "category-tiles", "type": "category_tiles", "title": "Categories" }
+  ]
+}
+```
+
+`GET /v1/home/blocks/hero_banner`
+
+```json
+{
+  "banners": [
+    {
+      "id": "demo-featured-catalog",
+      "title": "Explore the catalog",
+      "image_url": "/seed/banners/catalog.png",
+      "href": "/"
+    },
+    {
+      "id": "demo-featured-gift-cards",
+      "title": "Find a gift card",
+      "image_url": "/seed/banners/gift-cards.png",
+      "href": "/"
+    }
+  ]
+}
+```
+
+- **Unknown type.** The layout carries it as a string. The web registry skips it without a payload request and preserves the order of the recognized blocks.
+- **Failing block.** Go logs the provider error and returns a sanitized `503` for that payload. On a fetch failure, the section shows its own unavailable state while sibling sections render. The local boundary handles unexpected render errors. A `404` after a block is disabled drops that section. A successful empty array renders the section’s empty state.
+
+## Verification and handoff
+
+- **Go.** Add provider tests for filtering, deterministic order, empty data, and error propagation. Cover layout and payload statuses with `httptest`. Use the existing Postgres integration suite to prove migration rollback and reapply, and that refreshing the view changes bestseller ranking while excluding cancelled and out-of-window orders.
+- **Playwright and axe.** Seed a disposable Compose stack in CI. In a serial spec, assert initial DOM order against PostgreSQL, commit a swap of two rows and disable a third, reload `/`, assert the new order and absence of the disabled block, then restore the original rows in `finally`. Run axe against the resolved homepage at desktop and 390px, verify the banner assets load, and retain the same-origin health proxy check.
+- **Handoff.** Update architecture, development, and design-reference docs and add ADR `0011`. Open a draft PR after the first implementation commit. Run `make check`, `make check-sqlc`, `make test-integration`, and `make up` → `make seed` → `make smoke` before marking it ready. Export and review the conversation locally under ignored `.session-logs/` and include the redacted path in the handoff.
+
+
+
+--- User | 2026-12-08T11:31:54.020+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Server-driven homepage on `feat/06a-homepage`
+
+## Summary
+
+Create `feat/06a-homepage` from `main` at verified commit `5ca3195` in a dedicated worktree. Build one vertical slice from PostgreSQL through Go and the generated client to the Next.js homepage and Playwright. PostgreSQL owns block visibility, order, titles, and content. The frontend registry maps known block types to renderers.
+
+## Implementation order
+
+1. **Go feature and data.** Add a Goose migration for `home.home_blocks` with a stable text ID, unique open-ended type, title, enabled flag, and deferrable unique position. Insert the five default layout rows once so reseeding content preserves layout edits. Add one provider package per block under `apps/api/internal/features/home/blocks/` and enable the existing home sqlc configuration.
+
+   | Block | Provider data | Eneba homepage analogue |
+   | --- | --- | --- |
+   | `hero_banner` | Active `home.banners` in position order, using the existing project artwork | Top promotional carousel |
+   | `deals` | Active, in-stock offers with current price below stored MSRP. Select the cheapest qualifying offer per product and sort by discount percentage, then slug. | Cheap Games promotion and product cards |
+   | `bestsellers` | Materialized view of units sold in placed or fulfilled orders over the past 30 days. Join live catalog availability and prices. Sort by units sold, then slug. | Top games and bestselling gift-card rows |
+   | `new_releases` | Editorial dates in `home.new_releases`. Show available products released by today, newest first, then slug. | Upcoming games discovery section, adapted for released titles |
+   | `category_tiles` | Active `home.sections` titles in position order | Categories grid |
+
+   Use the repo’s theme and card anatomy from `docs/design/eneba-reference.md`. The mappings describe the role each section plays on the reference storefront. [Eneba homepage](https://www.eneba.com/us/)
+
+   Retain snapshot MSRP in a nullable offer column and seed release dates only for synthetic games. Cap each product row at eight cards. Bestsellers shows an empty state until sales exist. Refresh its populated, uniquely indexed view concurrently at API startup and every five minutes. Use a bounded refresh context and a PostgreSQL advisory lock across replicas. Log failures, serve the last successful view, and stop the worker before closing the pool. [PostgreSQL refresh documentation](https://www.postgresql.org/docs/18/sql-refreshmaterializedview.html)
+
+2. **Huma and generation.** Register `GET /v1/home` and five separately typed `GET /v1/home/blocks/<type>` operations. The layout queries enabled rows in position order. Each payload handler checks that its block is enabled and calls only its own provider. Use product arrays for the three product rows, banner and tile arrays for the other two, and EUR integer cents for prices. Deals includes `msrp_cents` and New Releases includes `released_on`. Register the same operations during OpenAPI export without connecting to Postgres. Run `make generate-sqlc` and `make generate`, the repo’s contract generation target, and commit the generated files.
+
+3. **Web feature.** In `features/home/queries.ts`, call Go through the typed server wrapper. Read layout with `no-store` so a fresh request sees a committed reorder or disable. Cache successful block payloads for revalidation after 60 seconds with `home:block:<id>` tags. Render each known descriptor in API order with its own async Server Component, Suspense skeleton, and error boundary instance. Reuse shared `ProductCard` and display MSRP as a labelled reference price. Category tiles are informational until local listing routes exist. [Next.js fetch caching](https://nextjs.org/docs/app/api-reference/functions/fetch) · [Next.js component error boundaries](https://nextjs.org/docs/app/api-reference/functions/catchError)
+
+4. **Route and packaging.** Compose the feature in `app/(shop)/page.tsx` at request time so the build can run without Go. Move the prototype health panel to `/health`, update its links and smoke assertions, and copy `public` into the standalone web image so the seeded banners load in Compose.
+
+## API examples and failure behavior
+
+`GET /v1/home`
+
+```json
+{
+  "blocks": [
+    { "id": "hero-banner", "type": "hero_banner", "title": "Featured offers" },
+    { "id": "deals", "type": "deals", "title": "Deals" },
+    { "id": "bestsellers", "type": "bestsellers", "title": "Bestsellers" },
+    { "id": "new-releases", "type": "new_releases", "title": "New releases" },
+    { "id": "category-tiles", "type": "category_tiles", "title": "Categories" }
+  ]
+}
+```
+
+`GET /v1/home/blocks/hero_banner`
+
+```json
+{
+  "banners": [
+    {
+      "id": "demo-featured-catalog",
+      "title": "Explore the catalog",
+      "image_url": "/seed/banners/catalog.png",
+      "href": "/"
+    },
+    {
+      "id": "demo-featured-gift-cards",
+      "title": "Find a gift card",
+      "image_url": "/seed/banners/gift-cards.png",
+      "href": "/"
+    }
+  ]
+}
+```
+
+- **Unknown type.** The layout carries it as a string. The web registry skips it without a payload request and preserves the order of the recognized blocks.
+- **Failing block.** Go logs the provider error and returns a sanitized `503` for that payload. On a fetch failure, the section shows its own unavailable state while sibling sections render. The local boundary handles unexpected render errors. A `404` after a block is disabled drops that section. A successful empty array renders the section’s empty state.
+
+## Verification and handoff
+
+- **Go.** Add provider tests for filtering, deterministic order, empty data, and error propagation. Cover layout and payload statuses with `httptest`. Use the existing Postgres integration suite to prove migration rollback and reapply, and that refreshing the view changes bestseller ranking while excluding cancelled and out-of-window orders.
+- **Playwright and axe.** Seed a disposable Compose stack in CI. In a serial spec, assert initial DOM order against PostgreSQL, commit a swap of two rows and disable a third, reload `/`, assert the new order and absence of the disabled block, then restore the original rows in `finally`. Run axe against the resolved homepage at desktop and 390px, verify the banner assets load, and retain the same-origin health proxy check.
+- **Handoff.** Update architecture, development, and design-reference docs and add ADR `0011`. Open a draft PR after the first implementation commit. Run `make check`, `make check-sqlc`, `make test-integration`, and `make up` → `make seed` → `make smoke` before marking it ready. Export and review the conversation locally under ignored `.session-logs/` and include the redacted path in the handoff.
+
+
+
+
+--- Assistant update | 2026-12-08T11:31:55.795+02:00 ---
+
+I’ll create the worktree at `5ca3195` and start with the database and Go providers. Once the contract is generated, I’ll wire the web blocks and verify the database-driven order in Chromium.
+
+--- Assistant update | 2026-12-08T11:36:12.774+02:00 ---
+
+The worktree is attached, and the Go layout and payload routes are in place. I’ve added the Playwright check that swaps two database positions, disables a third block, and restores the edited rows after the test.
+
+--- Assistant update | 2026-12-08T11:39:22.750+02:00 ---
+
+Go integration tests and the first Compose smoke run passed, including the reorder-and-disable test and axe at both viewport widths. I also found a working GitHub sign-in through the CLI, so I can open the draft PR.
+
+--- Assistant | 2026-12-08T11:42:30.801+02:00 ---
+
+Implemented the five server-driven homepage blocks on `feat/06a-homepage` from `5ca3195`. [Draft PR #5](https://github.com/povkinas123/eneba-marketplace/pull/5) · [Local preview](http://127.0.0.1:5300)
+
+PostgreSQL controls which blocks appear and in what order. Unknown types are skipped. A failed block shows its own fallback while the other sections render. [API JSON examples](</Users/povilas/.codex/worktrees/feat-06a-homepage/eneba project/docs/architecture.md:61>) · [Eneba section mappings](</Users/povilas/.codex/worktrees/feat-06a-homepage/eneba project/docs/design/eneba-reference.md:39>)
+
+**Verified:** `make check`, `make check-sqlc`, `make test-integration`, and all six Compose smoke tests passed. Playwright proved that committed database edits reorder and hide sections after reload. Axe passed at desktop and mobile widths. GitHub CI is pending on the draft.
+
+I saved a [redacted chat snapshot](</Users/povilas/.codex/worktrees/feat-06a-homepage/eneba project/.session-logs/feat-06a-homepage.md>). Native CLI export is available once the turn ends.
+
+--- User | 2026-12-08T11:50:35.340+02:00 ---
+
+Build the store: the full catalog with filters (platform, region, genre, type,\
+price), sorting and pagination, as one vertical slice. Pages read on the server; only\
+live facet counts go through the /api/v1 proxy. Branch: feat/06b-store.\
+\
+Plan:\
+\- GET /v1/products: query params and validation, the sqlc query with sqlc.narg filters,\
+&#x20; facet counts that honour the other active filters, sorting, pagination\
+\- the indexes, with the query plans you expect for the common filter combinations\
+\- features/catalog store screen: nuqs URL state, FilterPanel (sidebar on desktop, Drawer on\
+&#x20; mobile), active-filter chips, SortSelect, Pagination, skeleton and empty states\
+\- useFacetCounts through the proxy while the price slider moves\
+\
+Tests: a Go filter x sort matrix on seeded data; an e2e spec for filter -> reload -> same\
+results; axe. If a component is missing from @repo/components, add it there, not in the\
+feature.
+
+
+--- Assistant update | 2026-12-08T11:50:36.786+02:00 ---
+
+I’ll check the catalog schema, proxy, and shared components first. The plan will pin down the API contract, facet behavior, and index choices before we wire the store screen.
+
+--- Assistant update | 2026-12-08T11:52:57.490+02:00 ---
+
+The store will include sold-out products and default to Name A to Z. The seed already has product types and region codes, but it drops them when writing to PostgreSQL and has no genre data. The plan will preserve those fields and add deterministic genres to the synthetic catalog.
+
+--- Assistant plan | 2026-12-08T11:53:50.851+02:00 ---
+
+# Store catalog vertical slice
+
+## Summary
+
+Create `feat/06b-store` from `main`, currently `0aef5f3`, in a dedicated worktree. Build `/store` with server-rendered products, shareable filters, sorting, and numbered pagination. Include all active products, including sold-out items, and default to Name A to Z. The browser uses the catalog proxy only to preview facet counts while the price slider moves.
+
+## 1. Go catalog, SQL, and contract
+
+- Add a Goose migration that preserves product type and introduces indexed region and genre memberships. The seed already has `game` and `gift_card` types and structured regions. Extend the snapshot with optional genre metadata and assign deterministic genres to synthetic games. Preserve existing display fields and keep legacy products visible when metadata is missing.
+- Register `GET /v1/products` with repeatable `platform`, `region`, `genre`, and `type` filters, optional inclusive `min_price_cents` and `max_price_cents`, `sort`, `page`, and `page_size`. Use exact facet values, so `region=europe` selects the Europe membership. Use OR within each dimension and AND across dimensions. Sort options are `name_asc`, `price_asc`, `price_desc`, and `newest` by catalog creation time. Break ties by slug. Default to page 1 and 24 products, with a maximum page size of 100.
+- Validate the contract in Huma. Preserve explicit zero prices, reject invalid numbers, reversed bounds, unsupported type or sort values, unknown query parameters, and invalid pagination with `422`. A well-formed platform, region, or genre value with no matches returns an empty result. A page beyond the last returns an empty product array with the current total and facets.
+- Use typed `sqlc.narg` filters in the catalog queries. Compute the displayed price and price sort from the cheapest active offer with an available key. Sold-out products have `price_cents: null`, sort last in either price direction, and are excluded when a price bound is set. Return product cards, pagination metadata, total, and initial facets in one read-only repeatable-read transaction.
+- Compute each categorical count with its own dimension omitted and every other filter applied. Count each product once per option. Compute the price extent with both price bounds omitted. Add `GET /v1/products/facets` to reuse this calculation and return only the total, facet options, and price extent. Expose just that operation at `/api/v1/products/facets` through typed dispatch. Preserve upstream validation errors and the existing proxy timeout behavior. Run `make generate-sqlc` and `make generate`.
+
+## 2. Indexes and expected query plans
+
+| Catalog request | Expected PostgreSQL plan |
+| --- | --- |
+| Unfiltered, Name A to Z or newest | Partial active indexes on `(lower(name), slug)` and `(created_at DESC, slug)` can provide the order for a limited page. The 400-product seed may favor a sequential scan and bounded sort. |
+| Platform plus type | A partial active `(platform, kind)` index narrows selective requests before price lookup. Type alone may favor a scan because there are two seeded types. |
+| Region plus genre | Membership indexes in both `(product_id, value)` and `(value, product_id)` order support existence checks and selective semi-joins without duplicating products. |
+| Price range or price sort | A lateral `ORDER BY price_cents, id LIMIT 1` probes the existing active-offer and available-key indexes. PostgreSQL applies range bounds and sorts after deriving each product’s cheapest price. |
+| Facet counts | Compute filter matches and price once per active candidate, then aggregate each facet using the other dimensions. Broad scans are expected for self-excluding counts. |
+
+Capture `EXPLAIN (ANALYZE, BUFFERS)` for these combinations on analyzed seed data and a larger, skewed fixture. Check custom and generic prepared plans for regressions with nullable predicates. Record row counts, price lookup loops, and the actual plan choices in the development docs. [PostgreSQL prepared plans](https://www.postgresql.org/docs/18/sql-prepare.html#SQL-PREPARE-NOTES)
+
+## 3. Store screen and live counts
+
+- Compose `/store` under `app/(shop)` and add a Store link to the header. The Server Component fetches products and initial facets directly from Go. Use a route-scoped `NuqsAdapter` and shared parsers and serialization for server reads, controls, and pagination links. Committed filter or sort changes reset the page and trigger a server render with `shallow: false`. Back, Forward, and reload restore the same URL state. [nuqs URL options](https://nuqs.dev/docs/options)
+- Compose a desktop `FilterPanel` and mobile Drawer from the same state. Include active-filter chips, Clear all, `SortSelect`, numbered pagination, a skeleton, and an empty state that offers a way to clear filters or return to page 1. Reuse shared `Filters`, `Select`, and `ProductCard`. Add the reusable Drawer, range slider, removable chip, pagination, and skeleton to `@repo/components` with explicit exports and Storybook stories. Keep catalog fetching and URL state in `features/catalog`. [Base UI Drawer](https://base-ui.com/react/components/drawer)
+- Keep price drafts local. `useFacetCounts` throttles preview requests to one every 150 ms, aborts superseded requests, and ignores stale responses. During a drag, update counts while the URL and product grid stay fixed. Preserve option positions, keep selected zero-count options removable, and retain the last counts if preview fails. On commit, update the URL and let the server render supply the new grid and authoritative counts. Disable the slider if there is no usable price range and keep price filters clearable. [Base UI Slider](https://base-ui.com/react/components/slider)
+
+## 4. Verification and handoff
+
+- **Go matrix.** Cross every sort with seeded cases for individual filters, same-dimension OR, combined AND, inclusive and zero price bounds, sold-out rows, and empty matches. Check deterministic pagination and independently verify self-excluding counts, including products with multiple region or genre memberships. Add Huma tests for query parsing, validation, and schema export without a database.
+- **Playwright and axe.** Apply filters and sort, navigate to page 2, then reload and assert the same URL, controls, and ordered product IDs. Hold a slider thumb long enough to verify a facet preview before release while results and URL stay fixed. After release, verify the server-rendered results change. Assert that `/api/v1/products` returns `404` and the facets route preserves validation errors. Run axe at desktop and mobile widths, including with the mobile drawer open, and run shared component keyboard and axe stories.
+- Update the architecture and development docs and record the transport and facet decision in ADR `0012`. Open a draft PR and run `make check`, `make check-sqlc`, `make test-integration`, the component accessibility suite, and seeded Compose smoke before review.
+
+
+
+--- User | 2026-12-08T11:54:34.082+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Store catalog vertical slice
+
+## Summary
+
+Create `feat/06b-store` from `main`, currently `0aef5f3`, in a dedicated worktree. Build `/store` with server-rendered products, shareable filters, sorting, and numbered pagination. Include all active products, including sold-out items, and default to Name A to Z. The browser uses the catalog proxy only to preview facet counts while the price slider moves.
+
+## 1. Go catalog, SQL, and contract
+
+- Add a Goose migration that preserves product type and introduces indexed region and genre memberships. The seed already has `game` and `gift_card` types and structured regions. Extend the snapshot with optional genre metadata and assign deterministic genres to synthetic games. Preserve existing display fields and keep legacy products visible when metadata is missing.
+- Register `GET /v1/products` with repeatable `platform`, `region`, `genre`, and `type` filters, optional inclusive `min_price_cents` and `max_price_cents`, `sort`, `page`, and `page_size`. Use exact facet values, so `region=europe` selects the Europe membership. Use OR within each dimension and AND across dimensions. Sort options are `name_asc`, `price_asc`, `price_desc`, and `newest` by catalog creation time. Break ties by slug. Default to page 1 and 24 products, with a maximum page size of 100.
+- Validate the contract in Huma. Preserve explicit zero prices, reject invalid numbers, reversed bounds, unsupported type or sort values, unknown query parameters, and invalid pagination with `422`. A well-formed platform, region, or genre value with no matches returns an empty result. A page beyond the last returns an empty product array with the current total and facets.
+- Use typed `sqlc.narg` filters in the catalog queries. Compute the displayed price and price sort from the cheapest active offer with an available key. Sold-out products have `price_cents: null`, sort last in either price direction, and are excluded when a price bound is set. Return product cards, pagination metadata, total, and initial facets in one read-only repeatable-read transaction.
+- Compute each categorical count with its own dimension omitted and every other filter applied. Count each product once per option. Compute the price extent with both price bounds omitted. Add `GET /v1/products/facets` to reuse this calculation and return only the total, facet options, and price extent. Expose just that operation at `/api/v1/products/facets` through typed dispatch. Preserve upstream validation errors and the existing proxy timeout behavior. Run `make generate-sqlc` and `make generate`.
+
+## 2. Indexes and expected query plans
+
+| Catalog request | Expected PostgreSQL plan |
+| --- | --- |
+| Unfiltered, Name A to Z or newest | Partial active indexes on `(lower(name), slug)` and `(created_at DESC, slug)` can provide the order for a limited page. The 400-product seed may favor a sequential scan and bounded sort. |
+| Platform plus type | A partial active `(platform, kind)` index narrows selective requests before price lookup. Type alone may favor a scan because there are two seeded types. |
+| Region plus genre | Membership indexes in both `(product_id, value)` and `(value, product_id)` order support existence checks and selective semi-joins without duplicating products. |
+| Price range or price sort | A lateral `ORDER BY price_cents, id LIMIT 1` probes the existing active-offer and available-key indexes. PostgreSQL applies range bounds and sorts after deriving each product’s cheapest price. |
+| Facet counts | Compute filter matches and price once per active candidate, then aggregate each facet using the other dimensions. Broad scans are expected for self-excluding counts. |
+
+Capture `EXPLAIN (ANALYZE, BUFFERS)` for these combinations on analyzed seed data and a larger, skewed fixture. Check custom and generic prepared plans for regressions with nullable predicates. Record row counts, price lookup loops, and the actual plan choices in the development docs. [PostgreSQL prepared plans](https://www.postgresql.org/docs/18/sql-prepare.html#SQL-PREPARE-NOTES)
+
+## 3. Store screen and live counts
+
+- Compose `/store` under `app/(shop)` and add a Store link to the header. The Server Component fetches products and initial facets directly from Go. Use a route-scoped `NuqsAdapter` and shared parsers and serialization for server reads, controls, and pagination links. Committed filter or sort changes reset the page and trigger a server render with `shallow: false`. Back, Forward, and reload restore the same URL state. [nuqs URL options](https://nuqs.dev/docs/options)
+- Compose a desktop `FilterPanel` and mobile Drawer from the same state. Include active-filter chips, Clear all, `SortSelect`, numbered pagination, a skeleton, and an empty state that offers a way to clear filters or return to page 1. Reuse shared `Filters`, `Select`, and `ProductCard`. Add the reusable Drawer, range slider, removable chip, pagination, and skeleton to `@repo/components` with explicit exports and Storybook stories. Keep catalog fetching and URL state in `features/catalog`. [Base UI Drawer](https://base-ui.com/react/components/drawer)
+- Keep price drafts local. `useFacetCounts` throttles preview requests to one every 150 ms, aborts superseded requests, and ignores stale responses. During a drag, update counts while the URL and product grid stay fixed. Preserve option positions, keep selected zero-count options removable, and retain the last counts if preview fails. On commit, update the URL and let the server render supply the new grid and authoritative counts. Disable the slider if there is no usable price range and keep price filters clearable. [Base UI Slider](https://base-ui.com/react/components/slider)
+
+## 4. Verification and handoff
+
+- **Go matrix.** Cross every sort with seeded cases for individual filters, same-dimension OR, combined AND, inclusive and zero price bounds, sold-out rows, and empty matches. Check deterministic pagination and independently verify self-excluding counts, including products with multiple region or genre memberships. Add Huma tests for query parsing, validation, and schema export without a database.
+- **Playwright and axe.** Apply filters and sort, navigate to page 2, then reload and assert the same URL, controls, and ordered product IDs. Hold a slider thumb long enough to verify a facet preview before release while results and URL stay fixed. After release, verify the server-rendered results change. Assert that `/api/v1/products` returns `404` and the facets route preserves validation errors. Run axe at desktop and mobile widths, including with the mobile drawer open, and run shared component keyboard and axe stories.
+- Update the architecture and development docs and record the transport and facet decision in ADR `0012`. Open a draft PR and run `make check`, `make check-sqlc`, `make test-integration`, the component accessibility suite, and seeded Compose smoke before review.
+
+
+
+
+--- Assistant update | 2026-12-08T11:54:36.098+02:00 ---
+
+I’ll create the worktree and start with the catalog migration, queries, and API contract. Then I’ll wire the store screen to the generated client and verify both server-rendered results and live price previews.
+
+--- Assistant update | 2026-12-08T12:00:10.794+02:00 ---
+
+The API contract is generated, and I’ve measured the queries on both the 400-product seed and a 20,400-product fixture. On the larger fixture, the generic plan did a price lookup for every product on page one. The custom plan used the sort index and needed just 24 lookups. I’ll scope that fix to the catalog listing transaction.
+
+--- Assistant update | 2026-12-08T12:04:55.635+02:00 ---
+
+Chromium verified that filters, sort, and page survive reload, and that price previews update before the URL or grid changes. The Go integration suite and 68 component checks passed. I’m rerunning the full checks after the final toolbar and test adjustments.
+
+--- Assistant | 2026-12-08T12:06:19.884+02:00 ---
+
+Built `/store` on `feat/06b-store` with five filters, sorting, numbered pagination, and sold-out products included. Filters, sort, and page survive reload. Product reads run on the server, and dragging the price slider previews facet counts without changing the URL or grid until release. [Draft PR #6](https://github.com/povkinas123/eneba-marketplace/pull/6) · [Local preview](http://127.0.0.1:5301/store)
+
+**Verified:** `make check`, SQL generation freshness, the seeded Go filter × sort matrix, 68 component tests, and all 11 Chromium smoke tests passed. Axe passed on desktop and mobile, including with the filter drawer open. GitHub CI is pending.
+
+On the 20,400-product fixture, the custom plan reduced first-page price lookups from 20,400 to 24 for the default sort. [Measured query plans](</Users/povilas/.codex/worktrees/feat-06b-store/eneba project/docs/development.md:85>)
+
+I saved a [redacted chat snapshot](</Users/povilas/.codex/worktrees/feat-06b-store/eneba project/.session-logs/feat-06b-store.md>). Native CLI export becomes available once the turn ends.
+
+--- User | 2026-12-08T12:13:12.952+02:00 ---
+
+&#x20;Build search that is reachable from every page and copes with typos and partial\
+names, using Postgres only.\
+Branch: feat/06c-search.\
+\
+Plan:\
+\- the search_text column and GIN trigram index\
+\- the ranking SQL blending prefix ILIKE, word_similarity and ts_rank (show the query and\
+&#x20; the weights), the thresholds, and "Did you mean"\
+\- GET /v1/search/suggest and GET /v1/search\
+\- the header SearchInput combobox with useSearchSuggest (150 ms debounce, abort on each\
+&#x20; keystroke, keyboard navigation, match highlighting)\
+\- /search reusing the store grid and filters\
+\
+Tests: a table of real typos and partial names with expected top results; propose 20\
+cases from our seeded data (eldn ring, minecraf, gta 5, cyberpnk, fifa -> EA FC, ...).\
+Also an e2e spec: typo in the header -> suggestion -> product page. Write ADR 0011 with\
+the rejected alternatives (Meilisearch, Typesense).
+
+
+--- Assistant update | 2026-12-08T12:13:16.363+02:00 ---
+
+I’ll check the seeded catalog, shared header, and product routes first. That will show which typo cases we can test today and what the suggestion-to-product flow needs.
+
+--- Assistant update | 2026-12-08T12:16:36.222+02:00 ---
+
+I’ll use 15 cases from the existing seed and five test-only records for the named examples. Main already uses ADR 0011 for the homepage and 0012 for the store, so the search decision will go in ADR 0013.
+
+--- Assistant plan | 2026-12-08T12:17:20.077+02:00 ---
+
+# PostgreSQL search on `feat/06c-search`
+
+## Summary
+
+Create `feat/06c-search` from `main` at `d77a04c`. Add search to the shared header, render full results at `/search` with the store grid and filters, and make suggestions open a real product page. Use 15 cases from the existing fictional seed and five test-only records for the named examples.
+
+## PostgreSQL ranking
+
+Add a Goose migration with optional product aliases, a stored `catalog.products.search_text` generated from the title and aliases, and a partial GIN trigram index on active products. Normalize stored text and queries identically by lowercasing, replacing punctuation runs with a space, and trimming. Existing products become searchable when the migration runs. Store aliases as catalog metadata so `gta 5` and `fifa` can match their canonical titles.
+
+Use one PostgreSQL ranking function for suggestions, results, and query-scoped facets. The function sets `pg_trgm.word_similarity_threshold` to `0.40` for its execution. Two-character queries use prefix matching. Queries of three or more characters can also use the indexed `%>` operator. Full-text rank scores retrieved candidates using the `simple` dictionary. [PostgreSQL trigram search](https://www.postgresql.org/docs/18/pgtrgm.html) · [PostgreSQL text ranking](https://www.postgresql.org/docs/18/textsearch-controls.html#TEXTSEARCH-RANKING)
+
+```sql
+WITH input AS (
+    SELECT catalog.normalize_search_text($1) AS q
+)
+SELECT p.id AS product_id,
+       p.slug,
+       0.50 * (p.search_text ILIKE i.q || '%')::integer
+     + 0.40 * word_similarity(i.q, p.search_text)
+     + 0.10 * ts_rank(
+           to_tsvector('simple', p.search_text),
+           plainto_tsquery('simple', i.q),
+           32
+       ) AS score
+FROM catalog.products AS p
+CROSS JOIN input AS i
+WHERE p.active
+  AND char_length(i.q) >= 2
+  AND (
+      p.search_text ILIKE i.q || '%'
+      OR (char_length(i.q) >= 3 AND p.search_text %> i.q)
+  )
+ORDER BY score DESC, p.slug ASC;
+```
+
+**Did you mean** uses the highest-ranked fuzzy candidate’s product title when its raw `word_similarity` is at least `0.60` and no active candidate offers a prefix or full-text match. Check that confidence across the unfiltered catalog so a narrow store filter cannot trigger a false correction. Offer the correction as a link that retains filters and sort and resets page to 1. The original query stays in effect until the shopper follows the link.
+
+## API and storefront
+
+- Register typed `GET /v1/search/suggest?q=…` for up to six ranked `{slug, name, platform, region}` suggestions and `GET /v1/search?q=…` for the store page response plus nullable `did_you_mean`. Require 2–100 characters after normalization. Full search accepts the store filters and pagination, with relevance as the default sort and the existing store sorts available.
+- Apply ranking scope before catalog filters, counts, and pagination. Reuse catalog price and facet logic through the shared SQL ranking function. Keep an unscoped branch for `/store` so its indexed listing path stays available. Add optional `q` to `/v1/products/facets` so live price previews on `/search` count only search matches. Keep full search server-rendered and add only suggestions to the browser’s search JSON allowlist.
+- Mount `SearchInput` in the root header’s existing search slot. Add a reusable Base UI combobox in `@repo/components` with server ordering and automatic highlighting disabled. `useSearchSuggest` aborts on each input change, waits 150 ms after the last keystroke, and ignores stale responses. Arrow keys move through suggestions, Enter on a highlighted option opens the product, and Enter without a highlight submits `/search?q=…`. Escape dismisses suggestions. Keep form submission available during loading and errors. Render matched text with safe React `<mark>` spans. Highlight matching title prefixes and clear one-edit typo matches, and show alias-only titles without a misleading highlight. [Base UI Combobox](https://base-ui.com/react/components/combobox)
+- Compose `/search` with the existing store grid, filters, chips, and pagination. Keep `q` in filter, sort, and page URLs. Add a minimal `/product/[slug]` backed by typed `GET /v1/products/{slug}` and the catalog lookup. Show the real title, platform, region, artwork when present, and cheapest stocked price or sold-out state. Return 404 for inactive or missing products. Link store cards, search cards, and suggestions to this route.
+
+## Ranking acceptance cases
+
+The expected top results below were checked with a read-only PostgreSQL probe using the existing seed and five inline fixtures. Fixture records belong only in the ranking tests. `Grand Theft Auto V` has `gta 5` and `gta v` aliases. `EA Sports FC` has `fifa` and `ea fc` aliases.
+
+| Query | Expected top result | Slug |
+| --- | --- | --- |
+| `eldn ring` | Elden Ring | `fixture-elden-ring` |
+| `minecraf` | Minecraft | `fixture-minecraft` |
+| `gta 5` | Grand Theft Auto V | `fixture-gta-v` |
+| `cyberpnk` | Cyberpunk 2077 | `fixture-cyberpunk-2077` |
+| `fifa` | EA Sports FC | `fixture-ea-sports-fc` |
+| `orbit workshp standard` | Orbit Workshop · Standard | `demo-nintendo-01` |
+| `mosslght harbor deluxe` | Mosslight Harbor · Deluxe | `demo-nintendo-22` |
+| `anvl moon complete` | Anvil Moon · Complete | `demo-nintendo-43` |
+| `papr caravan collector` | Paper Caravan · Collector | `demo-nintendo-64` |
+| `quiet currnt standard` | Quiet Current · Standard | `demo-nintendo-05` |
+| `cinder observatry deluxe` | Cinder Observatory · Deluxe | `demo-nintendo-26` |
+| `cloud orchrd complete` | Cloud Orchard · Complete | `demo-nintendo-47` |
+| `amber circut collector` | Amber Circuit · Collector | `demo-nintendo-68` |
+| `tin comt standard` | Tin Comet · Standard | `demo-nintendo-09` |
+| `tidal libray deluxe` | Tidal Library · Deluxe | `demo-nintendo-30` |
+| `lantern foundry comp` | Lantern Foundry · Complete | `demo-nintendo-51` |
+| `bramble sig` | Bramble Signal · Standard | `demo-nintendo-12` |
+| `saltglass stat` | Saltglass Station · Standard | `demo-nintendo-13` |
+| `last kit` | Last Kite · Standard | `demo-nintendo-14` |
+| `fern assembl` | Fern Assembly · Standard | `demo-nintendo-15` |
+
+## Verification and handoff
+
+- **Go and PostgreSQL.** Run the 20-case matrix against migrated PostgreSQL. Also cover correction gating, short queries, inactive products, search-scoped facets and pagination, and Huma validation and product 404s. Capture `EXPLAIN (ANALYZE, BUFFERS)` on a larger fixture to verify trigram index use and preserve the existing ordered store plan.
+- **Browser.** Type `orbit workshp standard` in the header, verify the highlighted suggestion, use ArrowDown and Enter, and assert `/product/demo-nintendo-01` and its title. Cover stale-response cancellation, plain Enter submission, search filter persistence, and desktop and mobile axe with the suggestions open.
+- **Delivery.** Run SQL and OpenAPI generation, `make check`, `make test-integration`, component accessibility checks, and seeded Compose smoke. Open a draft PR. Record the decision and rejected Meilisearch and Typesense alternatives in **ADR 0013**. ADR 0011 already records the homepage decision and 0012 records the store.
+
+
+
+--- User | 2026-12-08T12:18:15.777+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# PostgreSQL search on `feat/06c-search`
+
+## Summary
+
+Create `feat/06c-search` from `main` at `d77a04c`. Add search to the shared header, render full results at `/search` with the store grid and filters, and make suggestions open a real product page. Use 15 cases from the existing fictional seed and five test-only records for the named examples.
+
+## PostgreSQL ranking
+
+Add a Goose migration with optional product aliases, a stored `catalog.products.search_text` generated from the title and aliases, and a partial GIN trigram index on active products. Normalize stored text and queries identically by lowercasing, replacing punctuation runs with a space, and trimming. Existing products become searchable when the migration runs. Store aliases as catalog metadata so `gta 5` and `fifa` can match their canonical titles.
+
+Use one PostgreSQL ranking function for suggestions, results, and query-scoped facets. The function sets `pg_trgm.word_similarity_threshold` to `0.40` for its execution. Two-character queries use prefix matching. Queries of three or more characters can also use the indexed `%>` operator. Full-text rank scores retrieved candidates using the `simple` dictionary. [PostgreSQL trigram search](https://www.postgresql.org/docs/18/pgtrgm.html) · [PostgreSQL text ranking](https://www.postgresql.org/docs/18/textsearch-controls.html#TEXTSEARCH-RANKING)
+
+```sql
+WITH input AS (
+    SELECT catalog.normalize_search_text($1) AS q
+)
+SELECT p.id AS product_id,
+       p.slug,
+       0.50 * (p.search_text ILIKE i.q || '%')::integer
+     + 0.40 * word_similarity(i.q, p.search_text)
+     + 0.10 * ts_rank(
+           to_tsvector('simple', p.search_text),
+           plainto_tsquery('simple', i.q),
+           32
+       ) AS score
+FROM catalog.products AS p
+CROSS JOIN input AS i
+WHERE p.active
+  AND char_length(i.q) >= 2
+  AND (
+      p.search_text ILIKE i.q || '%'
+      OR (char_length(i.q) >= 3 AND p.search_text %> i.q)
+  )
+ORDER BY score DESC, p.slug ASC;
+```
+
+**Did you mean** uses the highest-ranked fuzzy candidate’s product title when its raw `word_similarity` is at least `0.60` and no active candidate offers a prefix or full-text match. Check that confidence across the unfiltered catalog so a narrow store filter cannot trigger a false correction. Offer the correction as a link that retains filters and sort and resets page to 1. The original query stays in effect until the shopper follows the link.
+
+## API and storefront
+
+- Register typed `GET /v1/search/suggest?q=…` for up to six ranked `{slug, name, platform, region}` suggestions and `GET /v1/search?q=…` for the store page response plus nullable `did_you_mean`. Require 2–100 characters after normalization. Full search accepts the store filters and pagination, with relevance as the default sort and the existing store sorts available.
+- Apply ranking scope before catalog filters, counts, and pagination. Reuse catalog price and facet logic through the shared SQL ranking function. Keep an unscoped branch for `/store` so its indexed listing path stays available. Add optional `q` to `/v1/products/facets` so live price previews on `/search` count only search matches. Keep full search server-rendered and add only suggestions to the browser’s search JSON allowlist.
+- Mount `SearchInput` in the root header’s existing search slot. Add a reusable Base UI combobox in `@repo/components` with server ordering and automatic highlighting disabled. `useSearchSuggest` aborts on each input change, waits 150 ms after the last keystroke, and ignores stale responses. Arrow keys move through suggestions, Enter on a highlighted option opens the product, and Enter without a highlight submits `/search?q=…`. Escape dismisses suggestions. Keep form submission available during loading and errors. Render matched text with safe React `<mark>` spans. Highlight matching title prefixes and clear one-edit typo matches, and show alias-only titles without a misleading highlight. [Base UI Combobox](https://base-ui.com/react/components/combobox)
+- Compose `/search` with the existing store grid, filters, chips, and pagination. Keep `q` in filter, sort, and page URLs. Add a minimal `/product/[slug]` backed by typed `GET /v1/products/{slug}` and the catalog lookup. Show the real title, platform, region, artwork when present, and cheapest stocked price or sold-out state. Return 404 for inactive or missing products. Link store cards, search cards, and suggestions to this route.
+
+## Ranking acceptance cases
+
+The expected top results below were checked with a read-only PostgreSQL probe using the existing seed and five inline fixtures. Fixture records belong only in the ranking tests. `Grand Theft Auto V` has `gta 5` and `gta v` aliases. `EA Sports FC` has `fifa` and `ea fc` aliases.
+
+| Query | Expected top result | Slug |
+| --- | --- | --- |
+| `eldn ring` | Elden Ring | `fixture-elden-ring` |
+| `minecraf` | Minecraft | `fixture-minecraft` |
+| `gta 5` | Grand Theft Auto V | `fixture-gta-v` |
+| `cyberpnk` | Cyberpunk 2077 | `fixture-cyberpunk-2077` |
+| `fifa` | EA Sports FC | `fixture-ea-sports-fc` |
+| `orbit workshp standard` | Orbit Workshop · Standard | `demo-nintendo-01` |
+| `mosslght harbor deluxe` | Mosslight Harbor · Deluxe | `demo-nintendo-22` |
+| `anvl moon complete` | Anvil Moon · Complete | `demo-nintendo-43` |
+| `papr caravan collector` | Paper Caravan · Collector | `demo-nintendo-64` |
+| `quiet currnt standard` | Quiet Current · Standard | `demo-nintendo-05` |
+| `cinder observatry deluxe` | Cinder Observatory · Deluxe | `demo-nintendo-26` |
+| `cloud orchrd complete` | Cloud Orchard · Complete | `demo-nintendo-47` |
+| `amber circut collector` | Amber Circuit · Collector | `demo-nintendo-68` |
+| `tin comt standard` | Tin Comet · Standard | `demo-nintendo-09` |
+| `tidal libray deluxe` | Tidal Library · Deluxe | `demo-nintendo-30` |
+| `lantern foundry comp` | Lantern Foundry · Complete | `demo-nintendo-51` |
+| `bramble sig` | Bramble Signal · Standard | `demo-nintendo-12` |
+| `saltglass stat` | Saltglass Station · Standard | `demo-nintendo-13` |
+| `last kit` | Last Kite · Standard | `demo-nintendo-14` |
+| `fern assembl` | Fern Assembly · Standard | `demo-nintendo-15` |
+
+## Verification and handoff
+
+- **Go and PostgreSQL.** Run the 20-case matrix against migrated PostgreSQL. Also cover correction gating, short queries, inactive products, search-scoped facets and pagination, and Huma validation and product 404s. Capture `EXPLAIN (ANALYZE, BUFFERS)` on a larger fixture to verify trigram index use and preserve the existing ordered store plan.
+- **Browser.** Type `orbit workshp standard` in the header, verify the highlighted suggestion, use ArrowDown and Enter, and assert `/product/demo-nintendo-01` and its title. Cover stale-response cancellation, plain Enter submission, search filter persistence, and desktop and mobile axe with the suggestions open.
+- **Delivery.** Run SQL and OpenAPI generation, `make check`, `make test-integration`, component accessibility checks, and seeded Compose smoke. Open a draft PR. Record the decision and rejected Meilisearch and Typesense alternatives in **ADR 0013**. ADR 0011 already records the homepage decision and 0012 records the store.
+
+
+
+
+--- Assistant update | 2026-12-08T12:18:18.073+02:00 ---
+
+I’ll create the search worktree, then wire the shared PostgreSQL ranking into suggestions, results, and facets. I’ll keep the five commercial titles in test fixtures and verify the header flow against the existing seed.
+
+--- Assistant update | 2026-12-08T12:24:08.951+02:00 ---
+
+All 20 ranking cases passed against migrated PostgreSQL. On the 20,400-product fixture, suggestions used the trigram index, and the unfiltered store still used its ordered name index with 24 price lookups for the first page. I’ll record the full-results plan separately, since PostgreSQL chose a scan there.
+
+--- Assistant update | 2026-12-08T12:26:26.252+02:00 ---
+
+The typo-to-product flow, correction links, and request cancellation passed in Chromium. Axe found that the open suggestion popup hid focusable navigation links from assistive technology. I’m switching the popup to non-modal behavior and will rerun axe on both screen sizes.
+
+--- Assistant | 2026-12-08T12:30:37.725+02:00 ---
+
+Implemented PostgreSQL search on `feat/06c-search`. The shared header handles typos and partial names, highlights matches, and opens real product pages by keyboard or click. `/search` reuses the store grid, filters, and pagination, with query-scoped facets and “Did you mean” links. [Draft PR #7](https://github.com/povkinas123/eneba-marketplace/pull/7) · [Local preview](http://127.0.0.1:5302/search?q=orbit+workshp+standard)
+
+**Verified:** All 20 ranking cases passed, including the five test-only commercial titles. `make check`, PostgreSQL integration tests, 74 component checks, and 18 Chromium smoke tests passed. Axe passed with suggestions open on desktop and mobile. GitHub CI is still running.
+
+On the 20,400-product fixture, suggestions used the GIN index, full results used a sequential candidate scan, and the unfiltered store retained its ordered name index. [Ranking SQL and measured plans](</Users/povilas/.codex/worktrees/feat-06c-search/eneba project/docs/development.md:106>) · [ADR 0013](</Users/povilas/.codex/worktrees/feat-06c-search/eneba project/docs/adr/0013-postgres-search.md>)
+
+I saved a [redacted chat snapshot](</Users/povilas/.codex/worktrees/feat-06c-search/eneba project/.session-logs/feat-06c-search.md>). Native CLI export becomes available once the turn ends.
+
+--- User | 2026-12-08T13:00:20.829+02:00 ---
+
+Build the product page: details plus a comparison of offers from several sellers.\
+Branch: feat/06d-product.\
+\
+Plan:\
+\- GET /v1/products/{slug} and GET /v1/products/{slug}/offers (models, 404 as problem+json)\
+\- /p/[slug] with ISR and two parallel tagged reads\
+\- gallery, platform/region compatibility notice, activation steps, description, genres\
+\- OfferList sorted by price, with the best offer highlighted and seller rating, sales and\
+&#x20; stock\
+\- generateMetadata, Open Graph, Product JSON-LD, styled 404\
+\- Add to cart through features/cart's public export (if 6e isn't merged yet, say how you\
+&#x20; stub it)\
+\
+Match the Eneba product page layout in docs/design/eneba-reference.md and list any new\
+components needed. Tests: e2e from the homepage and from search, choosing a non-cheapest\
+offer; axe.
+
+
+--- Assistant update | 2026-12-08T13:00:26.901+02:00 ---
+
+I’ll check the product endpoint, seller data, and cart exports first. Then I’ll plan the `/p/[slug]` route and the tests for comparing and selecting offers.
+
+--- Assistant update | 2026-12-08T13:02:52.345+02:00 ---
+
+The base has no cart export yet, so the plan will use a stub that acknowledges the exact seller offer selected without writing a cart or reserving stock. The demo will use the two original gallery images and synthetic ratings you chose, with sales and stock still read from PostgreSQL.
+
+--- Assistant plan | 2026-12-08T13:03:41.665+02:00 ---
+
+# Product details and seller offers on `feat/06d-product`
+
+## API and catalog data
+
+- Create `feat/06d-product` from `main` at `d93a170`. Extend `GET /v1/products/{slug}` with an optional description, ordered gallery, activation steps, structured regions, and genres. Preserve the existing detail fields and listing contract.
+- Add `GET /v1/products/{slug}/offers`. Each row includes the offer ID, EUR price in cents, available stock, and seller identity, nullable rating out of five, and units sold. Sort by price, seller slug, then offer ID. Both endpoints return `404 application/problem+json` for an unknown or inactive product. An active product with no offers returns `200` with `offers: []`.
+- Count stock from available keys and seller sales from quantities on placed and fulfilled orders. Aggregate them separately. Seed distinct ratings for the synthetic sellers and show **Not rated** when a rating is missing. Add an original two-image gallery, description, and activation steps for `demo-nintendo-01`. Use the legacy cover or a styled fallback for other products. Regenerate sqlc and OpenAPI.
+
+## `/p/[slug]`, ISR, and metadata
+
+- Make `/p/[slug]` canonical. Update homepage, store, and search links and suggestions. Keep `/product/[slug]` as a permanent redirect.
+- Use on-demand ISR with an empty `generateStaticParams()` and a 60-second route revalidation interval. Share a React-cached loader between the page and `generateMetadata` that starts both typed Go reads in parallel. Cache details for one hour under `product:<slug>` and offers for 60 seconds under `product-offers:<slug>`. The offers response drives the visible price and stock. The build needs no running Go API. [Next.js on-demand ISR](https://nextjs.org/docs/app/api-reference/functions/generate-static-params#all-paths-at-runtime)
+- Resolve both reads before rendering. An authoritative 404 from either read shows the styled product 404 with HTTP 404. Treat transient failures as retryable so ISR can keep the last successful page. [Next.js HTTP status handling](https://nextjs.org/docs/app/api-reference/file-conventions/loading#status-codes)
+- Generate the title, description, canonical URL, and Open Graph metadata from the product and a configured `SITE_ORIGIN`. Render escaped Product JSON-LD with an `AggregateOffer` derived from the displayed in-stock offers. Omit the aggregate when there is no purchasable stock. Seller ratings stay on the seller rows. [Next.js JSON-LD](https://nextjs.org/docs/app/guides/json-ld) · [Google Product structured data](https://developers.google.com/search/docs/appearance/structured-data/product-snippet#aggregate-offer)
+
+## Layout, components, and cart
+
+Use the reference’s two-column gallery and details layout on desktop, with an elevated best-offer summary and a full-width seller comparison below. Stack the details and seller rows on mobile. Use the project’s theme and original artwork. The details block shows platform and region compatibility, description, genres, and numbered activation steps.
+
+| Component | Ownership and behavior |
+| --- | --- |
+| `ProductGallery` | New shared component with labeled thumbnail buttons, selected state, and an image fallback. |
+| `ProductDetails` and `OfferList` | New catalog components. Reuse shared `OfferRow`, `Price`, `Badge`, `Button`, and `Disclosure`. Highlight the cheapest **in-stock** offer and disable actions for sold-out rows while keeping the list in price order. |
+| `ProductOfferActions` and styled 404 | Route-level components. The client action component connects the offer row’s exact ID to the public cart export. |
+
+06e is absent from the base. Add a public `addOfferToCart({ offerId, quantity: 1 })` stub in `features/cart`. The page acknowledges the selected seller and price and announces that cart is unavailable. Selection stays in page state and makes no cart or inventory mutation.
+
+## Verification and handoff
+
+- **Go:** Verify detail compatibility, offer order and tie-breaks, zero stock, seller sales with cancelled orders excluded, and both `404 application/problem+json` responses.
+- **Playwright and axe:** Open the seeded product from homepage Deals and from typo search results. Select Demo Seller A at €5.99 in one flow and Demo Seller B at €6.99 in the other. Assert the exact selection and stub feedback while the €4.99 offer stays highlighted. Check gallery keyboard use, canonical redirect, metadata and JSON-LD, the styled HTTP 404, and axe at desktop and mobile widths.
+- **ISR and delivery:** Verify a cold product render, cache hit, and offer refresh after revalidation in an isolated Compose stack. Run `make check`, `make test-integration`, component accessibility checks, and seeded Compose smoke. Document the cache policy and cart stub in ADR 0014 and open a draft PR.
+
+
+
+--- User | 2026-12-08T13:05:00.537+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Product details and seller offers on `feat/06d-product`
+
+## API and catalog data
+
+- Create `feat/06d-product` from `main` at `d93a170`. Extend `GET /v1/products/{slug}` with an optional description, ordered gallery, activation steps, structured regions, and genres. Preserve the existing detail fields and listing contract.
+- Add `GET /v1/products/{slug}/offers`. Each row includes the offer ID, EUR price in cents, available stock, and seller identity, nullable rating out of five, and units sold. Sort by price, seller slug, then offer ID. Both endpoints return `404 application/problem+json` for an unknown or inactive product. An active product with no offers returns `200` with `offers: []`.
+- Count stock from available keys and seller sales from quantities on placed and fulfilled orders. Aggregate them separately. Seed distinct ratings for the synthetic sellers and show **Not rated** when a rating is missing. Add an original two-image gallery, description, and activation steps for `demo-nintendo-01`. Use the legacy cover or a styled fallback for other products. Regenerate sqlc and OpenAPI.
+
+## `/p/[slug]`, ISR, and metadata
+
+- Make `/p/[slug]` canonical. Update homepage, store, and search links and suggestions. Keep `/product/[slug]` as a permanent redirect.
+- Use on-demand ISR with an empty `generateStaticParams()` and a 60-second route revalidation interval. Share a React-cached loader between the page and `generateMetadata` that starts both typed Go reads in parallel. Cache details for one hour under `product:<slug>` and offers for 60 seconds under `product-offers:<slug>`. The offers response drives the visible price and stock. The build needs no running Go API. [Next.js on-demand ISR](https://nextjs.org/docs/app/api-reference/functions/generate-static-params#all-paths-at-runtime)
+- Resolve both reads before rendering. An authoritative 404 from either read shows the styled product 404 with HTTP 404. Treat transient failures as retryable so ISR can keep the last successful page. [Next.js HTTP status handling](https://nextjs.org/docs/app/api-reference/file-conventions/loading#status-codes)
+- Generate the title, description, canonical URL, and Open Graph metadata from the product and a configured `SITE_ORIGIN`. Render escaped Product JSON-LD with an `AggregateOffer` derived from the displayed in-stock offers. Omit the aggregate when there is no purchasable stock. Seller ratings stay on the seller rows. [Next.js JSON-LD](https://nextjs.org/docs/app/guides/json-ld) · [Google Product structured data](https://developers.google.com/search/docs/appearance/structured-data/product-snippet#aggregate-offer)
+
+## Layout, components, and cart
+
+Use the reference’s two-column gallery and details layout on desktop, with an elevated best-offer summary and a full-width seller comparison below. Stack the details and seller rows on mobile. Use the project’s theme and original artwork. The details block shows platform and region compatibility, description, genres, and numbered activation steps.
+
+| Component | Ownership and behavior |
+| --- | --- |
+| `ProductGallery` | New shared component with labeled thumbnail buttons, selected state, and an image fallback. |
+| `ProductDetails` and `OfferList` | New catalog components. Reuse shared `OfferRow`, `Price`, `Badge`, `Button`, and `Disclosure`. Highlight the cheapest **in-stock** offer and disable actions for sold-out rows while keeping the list in price order. |
+| `ProductOfferActions` and styled 404 | Route-level components. The client action component connects the offer row’s exact ID to the public cart export. |
+
+06e is absent from the base. Add a public `addOfferToCart({ offerId, quantity: 1 })` stub in `features/cart`. The page acknowledges the selected seller and price and announces that cart is unavailable. Selection stays in page state and makes no cart or inventory mutation.
+
+## Verification and handoff
+
+- **Go:** Verify detail compatibility, offer order and tie-breaks, zero stock, seller sales with cancelled orders excluded, and both `404 application/problem+json` responses.
+- **Playwright and axe:** Open the seeded product from homepage Deals and from typo search results. Select Demo Seller A at €5.99 in one flow and Demo Seller B at €6.99 in the other. Assert the exact selection and stub feedback while the €4.99 offer stays highlighted. Check gallery keyboard use, canonical redirect, metadata and JSON-LD, the styled HTTP 404, and axe at desktop and mobile widths.
+- **ISR and delivery:** Verify a cold product render, cache hit, and offer refresh after revalidation in an isolated Compose stack. Run `make check`, `make test-integration`, component accessibility checks, and seeded Compose smoke. Document the cache policy and cart stub in ADR 0014 and open a draft PR.
+
+
+
+
+--- Assistant update | 2026-12-08T13:05:02.198+02:00 ---
+
+I’ll create the worktree and start the Go and Next.js work in parallel. I’ll use the imagegen skill for the two original gallery images for Orbit Workshop.
+
+--- Assistant update | 2026-12-08T13:16:03.789+02:00 ---
+
+The product route, seller comparison, and both gallery images are in place. The shared component accessibility suite passed. I’m now checking the page in an isolated Compose stack, including whether a database offer change reaches the page after revalidation.
+
+--- Assistant update | 2026-12-08T13:20:09.120+02:00 ---
+
+All 24 Compose smoke tests passed, including both non-cheapest offer selections, gallery keyboard controls, the permanent redirect, the HTTP 404, and axe at both widths. The production probe confirmed a cold render and a warm cache hit. I’m waiting for the 60-second refresh to finish.
+
+--- Assistant | 2026-12-08T13:21:58.756+02:00 ---
+
+Implemented product details and seller comparison on `feat/06d-product`, based on `d93a170`. [Draft PR #8](https://github.com/povkinas123/eneba-marketplace/pull/8) · [Local preview](http://127.0.0.1:5303/p/demo-nintendo-01)
+
+The canonical `/p/[slug]` page uses parallel, tagged reads for product details and offers. It includes a gallery, platform and region details, activation steps, genres, and a price-ordered seller comparison that highlights the cheapest in-stock offer. The old route redirects permanently. Missing products return a styled HTTP 404.
+
+New components include shared `ProductGallery`, catalog `ProductDetails` and `OfferList`, and route-level `ProductOfferActions`. The cart stub receives the exact offer ID, acknowledges the seller and price, and reports that cart is unavailable. Selection stays in page state. [ADR 0014](</Users/povilas/.codex/worktrees/feat-06d-product/eneba project/docs/adr/0014-product-page.md>) · [Artwork and ImageGen prompts](</Users/povilas/.codex/worktrees/feat-06d-product/eneba project/docs/development.md:157>)
+
+### Go and build
+
+`make check`, `make check-sqlc`, and `make test-integration` passed. The sqlc and OpenAPI artifacts are current.
+
+### Browser and accessibility
+
+All 24 Compose smoke tests and 78 Storybook accessibility tests passed. Browser coverage includes selecting the €5.99 seller from homepage Deals and the €6.99 seller from typo search, with the €4.99 offer still highlighted.
+
+### ISR
+
+Production Compose returned `MISS`, then `HIT`, and picked up an offer-price change after 60 seconds. A temporary API outage preserved the last successful page. The original price and API service were restored.
+
+GitHub CI was still running at handoff. I saved a [redacted desktop chat snapshot](</Users/povilas/.codex/worktrees/feat-06d-product/eneba project/.session-logs/feat-06d-product.md>) as a fallback for native export.
+
+--- User | 2026-12-08T13:30:05.075+02:00 ---
+
+Build the cart: a guest cart now, server-side once signed in, always re-priced by\
+the API. Branch: feat/06e-cart.\
+\
+Plan:\
+\- the guest cart in localStorage (shape and versioning)\
+\- POST /v1/cart/quote, which re-prices and reports stock and price changes\
+\- the signed-in cart endpoints and tables, ready for when auth is added\
+\- Server Actions quoteCart / addToCart / updateLine / removeLine with updateTag\
+\- the header cart badge; the cart page with CartLine and OrderSummary\
+\- how price or stock changes are shown to the user\
+\
+Tests: Go quote maths plus out-of-stock and price-change cases; e2e add -> change quantity\
+-> remove. Describe how the guest -> user cart merge will hook in once auth exists.
+
+
+--- Assistant update | 2026-12-08T13:30:06.156+02:00 ---
+
+I’ll inspect the cart and checkout schema, the product-page cart stub, and the auth placeholders first. That will show which pieces this slice can use and where it needs a future auth hook.
+
+--- Assistant plan | 2026-12-08T13:32:14.509+02:00 ---
+
+# Guest and signed-in cart on `feat/06e-cart`
+
+## Summary
+
+Branch from `main` at `c5300d6` in a dedicated worktree. Replace the product-page cart stub with a working guest cart, add `/cart` and a header badge, and wire authenticated cart storage behind an auth seam. Go owns all quoted prices and availability. The cart holds purchase intent and does not reserve stock.
+
+## Go API and persistence
+
+- Add `POST /v1/cart/quote`. Each input line carries an exact `offer_id`, a requested `quantity`, and optional `expected_unit_price_cents` for detecting changes. Validate distinct UUIDs, up to 50 lines, and whole quantities from 1 to 99. Accept an empty cart and preserve an explicit zero comparison price.
+- Resolve active products and offers in one SQL read and count available keys. Return each line in request order with its display details, current EUR price in cents, available quantity, and whether the price changed. Distinguish `available`, `insufficient_stock`, `out_of_stock`, and `unavailable`. Keep the requested quantity. Only fully fillable lines contribute to the subtotal, and the response identifies when some lines are excluded.
+- Reuse `cart.carts` and `cart.items`. Add signed-in `GET /v1/cart` for stored selections, `POST /v1/cart/items` to increment a quantity atomically, `PUT /v1/cart/items/{offerId}` to set an absolute quantity, and `DELETE /v1/cart/items/{offerId}` to remove a line. Scope operations to the active cart of the verified profile and serialize writes per owner. The signed-in endpoints return `401` until auth supplies that profile. They never accept an owner ID from the shopper. The signed-in storefront uses the same quote endpoint for prices. Enable cart sqlc generation and regenerate the Huma contract and typed client.
+
+## Storefront and cart updates
+
+- Store guest intent in `localStorage` under `eneba:cart` as `{ version: 1, id, lines: [{ offerId, quantity, lastQuotedUnitPriceCents? }] }`. The ID stays stable for that guest cart. Validate restored data, initialize safely when storage is empty or invalid, and use one client provider for the badge, product actions, and cart page. Serialize changes within the tab and reconcile newer storage snapshots from other tabs before applying a pending quote.
+- Add Server Actions `quoteCart`, `addToCart`, `updateLine`, and `removeLine`. Route calls through the typed server client. Guest edits quote the proposed cart before the browser commits it. Signed-in edits persist through Go, then request a fresh quote. Successful signed-in writes expire the profile-scoped `cart:<profileId>` tag for stored selections with `updateTag`. Quotes stay uncached, and the header reads guest state on the client so product ISR stays intact. [Next.js `updateTag`](https://nextjs.org/docs/app/api-reference/functions/updateTag)
+- Add feature-owned `CartLine` and `OrderSummary` using the shared controls. The badge counts requested units. `/cart` requotes on entry and after edits. Show previous and current prices when they differ, using the product page’s displayed price as the first comparison baseline. If only two of three units remain, leave the quantity at three, show that two remain, exclude the line from the subtotal, and let the shopper reduce or remove it. If a quote fails, preserve the cart, offer retry, and withhold the current subtotal until quoting succeeds.
+
+## Future sign-in merge
+
+After Better Auth resolves the shopper to a stable profile, send the guest snapshot to a signed-in merge operation. Combine quantities by exact offer ID in one transaction, using the profile and guest cart IDs to make retries safe. Requote the merged cart and surface stock issues for review. If the merge fails or exceeds cart limits, retain the guest snapshot so the shopper can resolve it. Clear the acknowledged guest snapshot only after the merge succeeds. Document this hook and the cache policy in ADR 0015. This slice does not implement sign-in, merge execution, or checkout.
+
+## Verification
+
+- **Go:** Test integer EUR totals, zero and changed prices, partial and zero stock, unavailable offers, and exclusion of reserved and sold keys. Verify validation, `401` without a principal, profile isolation, and concurrent adds against PostgreSQL.
+- **Browser:** Add Demo Seller A’s €5.99 offer from the product page, change the quantity to two, verify €11.98 and a badge count of two, reload, then remove the line and verify the empty cart. Update the product tests to verify the exact selected seller. Check keyboard quantity controls and axe on desktop and mobile.
+- **Delivery:** Open a draft PR. Run `make check`, `make check-sqlc`, `make test-integration`, and seeded Compose smoke. Update the architecture and development docs and include the reviewed, redacted chat log in the handoff.
+
+
+--- User | 2026-12-08T13:33:49.699+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Guest and signed-in cart on `feat/06e-cart`
+
+## Summary
+
+Branch from `main` at `c5300d6` in a dedicated worktree. Replace the product-page cart stub with a working guest cart, add `/cart` and a header badge, and wire authenticated cart storage behind an auth seam. Go owns all quoted prices and availability. The cart holds purchase intent and does not reserve stock.
+
+## Go API and persistence
+
+- Add `POST /v1/cart/quote`. Each input line carries an exact `offer_id`, a requested `quantity`, and optional `expected_unit_price_cents` for detecting changes. Validate distinct UUIDs, up to 50 lines, and whole quantities from 1 to 99. Accept an empty cart and preserve an explicit zero comparison price.
+- Resolve active products and offers in one SQL read and count available keys. Return each line in request order with its display details, current EUR price in cents, available quantity, and whether the price changed. Distinguish `available`, `insufficient_stock`, `out_of_stock`, and `unavailable`. Keep the requested quantity. Only fully fillable lines contribute to the subtotal, and the response identifies when some lines are excluded.
+- Reuse `cart.carts` and `cart.items`. Add signed-in `GET /v1/cart` for stored selections, `POST /v1/cart/items` to increment a quantity atomically, `PUT /v1/cart/items/{offerId}` to set an absolute quantity, and `DELETE /v1/cart/items/{offerId}` to remove a line. Scope operations to the active cart of the verified profile and serialize writes per owner. The signed-in endpoints return `401` until auth supplies that profile. They never accept an owner ID from the shopper. The signed-in storefront uses the same quote endpoint for prices. Enable cart sqlc generation and regenerate the Huma contract and typed client.
+
+## Storefront and cart updates
+
+- Store guest intent in `localStorage` under `eneba:cart` as `{ version: 1, id, lines: [{ offerId, quantity, lastQuotedUnitPriceCents? }] }`. The ID stays stable for that guest cart. Validate restored data, initialize safely when storage is empty or invalid, and use one client provider for the badge, product actions, and cart page. Serialize changes within the tab and reconcile newer storage snapshots from other tabs before applying a pending quote.
+- Add Server Actions `quoteCart`, `addToCart`, `updateLine`, and `removeLine`. Route calls through the typed server client. Guest edits quote the proposed cart before the browser commits it. Signed-in edits persist through Go, then request a fresh quote. Successful signed-in writes expire the profile-scoped `cart:<profileId>` tag for stored selections with `updateTag`. Quotes stay uncached, and the header reads guest state on the client so product ISR stays intact. [Next.js `updateTag`](https://nextjs.org/docs/app/api-reference/functions/updateTag)
+- Add feature-owned `CartLine` and `OrderSummary` using the shared controls. The badge counts requested units. `/cart` requotes on entry and after edits. Show previous and current prices when they differ, using the product page’s displayed price as the first comparison baseline. If only two of three units remain, leave the quantity at three, show that two remain, exclude the line from the subtotal, and let the shopper reduce or remove it. If a quote fails, preserve the cart, offer retry, and withhold the current subtotal until quoting succeeds.
+
+## Future sign-in merge
+
+After Better Auth resolves the shopper to a stable profile, send the guest snapshot to a signed-in merge operation. Combine quantities by exact offer ID in one transaction, using the profile and guest cart IDs to make retries safe. Requote the merged cart and surface stock issues for review. If the merge fails or exceeds cart limits, retain the guest snapshot so the shopper can resolve it. Clear the acknowledged guest snapshot only after the merge succeeds. Document this hook and the cache policy in ADR 0015. This slice does not implement sign-in, merge execution, or checkout.
+
+## Verification
+
+- **Go:** Test integer EUR totals, zero and changed prices, partial and zero stock, unavailable offers, and exclusion of reserved and sold keys. Verify validation, `401` without a principal, profile isolation, and concurrent adds against PostgreSQL.
+- **Browser:** Add Demo Seller A’s €5.99 offer from the product page, change the quantity to two, verify €11.98 and a badge count of two, reload, then remove the line and verify the empty cart. Update the product tests to verify the exact selected seller. Check keyboard quantity controls and axe on desktop and mobile.
+- **Delivery:** Open a draft PR. Run `make check`, `make check-sqlc`, `make test-integration`, and seeded Compose smoke. Update the architecture and development docs and include the reviewed, redacted chat log in the handoff.
+
+
+
+--- Assistant update | 2026-12-08T13:33:51.452+02:00 ---
+
+I’ll create the worktree at `c5300d6`, then build the Go quote API, guest cart, and storefront integration in parallel.
+
+--- Assistant update | 2026-12-08T13:37:01.087+02:00 ---
+
+The cart API now has a single inventory read for each quote, and the storefront uses the existing header action slot for the badge. The browser tests cover the chosen stock behavior: an unfillable quantity stays in the cart, and its line is excluded from the subtotal.
+
+--- Assistant update | 2026-12-08T13:41:24.597+02:00 ---
+
+The guest flow passed add, quantity change, reload, removal, and retry after a failed quote. Axe found that the badge’s accessible name didn’t match its visible text. I’ve corrected it and am rerunning the storefront suite.
+
+--- Assistant | 2026-12-08T13:43:40.757+02:00 ---
+
+Implemented the cart on `feat/06e-cart` from `c5300d6`. [Draft PR #9](https://github.com/povkinas123/eneba-marketplace/pull/9) · [Local preview](http://127.0.0.1:5304/p/demo-nintendo-01)
+
+Guest carts survive reloads and keep the header badge in sync across tabs. Go requotes the exact seller offer after each edit. The cart shows previous and current prices, keeps the requested quantity when stock falls short, and excludes unfillable lines from the subtotal. If quoting fails, it preserves the selections and offers a retry.
+
+Signed-in cart endpoints and PostgreSQL storage are in place. The endpoints require a verified profile. Sign-in and the guest-to-account merge are future work, with the merge hook documented in [ADR 0015](</Users/povilas/.codex/worktrees/feat-06e-cart/eneba project/docs/adr/0015-cart-intent-and-live-quotes.md>).
+
+### Verification
+
+- **Go and build:** `make check`, `make check-sqlc`, and `make test-integration` passed.
+- **Browser and axe:** All 29 seeded Compose tests passed, including the €5.99 offer, the €11.98 subtotal at quantity two, reload, removal, and desktop and mobile accessibility.
+- **Product caching:** Production Compose still returned a cold cache miss followed by a warm hit with the cart badge installed.
+
+GitHub CI was running at handoff. I saved a [reviewed chat snapshot](</Users/povilas/.codex/worktrees/feat-06e-cart/eneba project/.session-logs/feat-06e-cart.md>) as a fallback for native export.

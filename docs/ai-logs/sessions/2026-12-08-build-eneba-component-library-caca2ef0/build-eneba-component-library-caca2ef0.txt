@@ -1,0 +1,199 @@
+Build Eneba component library
+
+Codex session ID: 01a2548b-8f2e-7662-9929-b1d7caca2ef0
+Started: 2026-12-08T09:26:02.031+02:00
+Status: Active chat
+
+--- User | 2026-12-08T09:26:03.252+02:00 ---
+
+Build the shared component library @repo/components with an Eneba theme. Every\
+reusable UI piece lives there, presentational only. Follow AGENTS.md and create\
+packages/components/AGENTS.md.\
+Branch: feat/03-components.\
+\
+First plan the design capture: which eneba.com pages you will inspect (homepage, a store\
+listing, a product page) and how you will record colours, fonts, type scale, spacing,\
+radii, shadows and the look of the header, product card, offer row, filters and buttons\
+into docs/design/eneba-reference.md.\
+\
+Then plan @repo/components:\
+\- package.json subpath exports (no barrel), Tailwind v4 setup, cn(), the cva conventions\
+\- theme.json -> scripts/gen-theme.mjs -> theme.css + theme-tokens.ts, plus the contrast test\
+\- which primitives wrap Base UI and how\
+\- Storybook 10 with the a11y addon set to test: 'error' and axe in light and dark\
+\- the Next.js wiring (transpilePackages, @source)\
+\
+Give the inventory as an ordered build list, primitives first, with each component's\
+props and variants in one line. Write ADRs 0007-0008. Verify with the Storybook a11y run,\
+the generated-files diff, and apps/web rendering Header, Footer and ProductCard.
+
+
+--- Assistant update | 2026-12-08T09:26:04.334+02:00 ---
+
+I’ll inspect the monorepo and the three Eneba page types, then use what I find to plan the design capture, component APIs, and verification.
+
+--- Assistant update | 2026-12-08T09:26:46.542+02:00 ---
+
+The components package currently contains only its agent guide, so I’ll plan to extend it in place. The home route is also the API-health smoke target, so the component integration needs to preserve that check.
+
+--- Assistant update | 2026-12-08T09:29:12.171+02:00 ---
+
+A desktop Chromium check confirmed that seller offers appear after the product page loads. I’ll use those rows in the reference capture and make the verification cover both Storybook themes and the dark theme rendered by Next.js.
+
+--- Assistant plan | 2026-12-08T09:29:28.857+02:00 ---
+
+# Eneba-themed shared component library
+
+Build `@repo/components` on `feat/03-components` for the shared marketplace surfaces. The package owns presentation and accessible interaction. Apps supply data, links, formatted prices, and business callbacks. The Next.js home page will use the dark theme, and Storybook will exercise both themes.
+
+## 1. Capture the design reference
+
+- Inspect the homepage for the header, search, navigation, typography hierarchy, and footer. [Eneba homepage](https://www.eneba.com/us/)
+- Inspect the games listing for product-card anatomy, price and discount treatment, sort controls, filters, and button states. [Eneba games listing](https://www.eneba.com/us/store/games)
+- Inspect the Elden Ring page for recommended and standard seller rows, offer metadata, and purchase buttons. Scroll to the offers and wait for the rows to render. Use the Minecraft listing as a fallback if offers are unavailable. [Elden Ring product page](https://www.eneba.com/us/steam-elden-ring-pc-steam-key-united-states) · [Minecraft product page](https://www.eneba.com/us/other-minecraft-java-bedrock-edition-pc-official-website-key-global)
+- Capture at **1440 × 900** and **390 × 844** in Chromium after fonts and relevant content load. Record the date, effective URL, locale, currency, viewport, and interaction state. Use computed styles and element bounds to record colors, font stacks, sizes, weights, line heights, letter spacing, gaps, padding, radii, borders, and shadows. Inspect default, hover, keyboard focus, pressed, selected, and disabled states where available.
+- Write `docs/design/eneba-reference.md` with a page and viewport log, a measurement table that maps observations to proposed tokens, and short anatomy notes for each shared block. The desktop spot check found a violet page, yellow primary actions, and a Metropolis font stack. Use those observations to inform an original violet-and-yellow palette, rounded surfaces, and a system sans-serif stack. Record any unavailable states and document the light palette as an adaptation.
+
+## 2. Package, theme, and Next.js wiring
+
+- Create a private ESM workspace package with React peers and explicit TypeScript source exports for each component, `./cn`, `./theme.css`, and `./theme-tokens`. Use imports such as `@repo/components/button`. Omit the root export and barrel. Use the shared strict TypeScript and ESLint configs.
+- Implement `cn()` with `clsx` and `tailwind-merge`, with caller classes last. Register custom typography utility names with the merger so `text-caption` and `text-foreground` can coexist. Use module-local `cva` recipes with static class strings, typed `variant` and `size` props, and explicit defaults. Use semantic tokens and Base UI state attributes for styling. [Tailwind theme variables](https://tailwindcss.com/docs/theme) · [Base UI customization](https://base-ui.com/react/handbook/customization)
+- Make `packages/components/theme.json` the source of truth for semantic light and dark colors and the shared typography, spacing, radius, and shadow scales. `scripts/gen-theme.mjs` will validate the input and generate deterministic `src/theme.css` and `src/theme-tokens.ts`. CSS exposes mode variables, `color-scheme`, and Tailwind v4 `@theme inline` aliases. TypeScript exports readonly, typed token values. The generator accepts `--out-dir` for freshness checks.
+- Wrap Base UI only at the interactive leaves. Preserve refs, names, native form behavior, keyboard interaction, focus, and controlled and uncontrolled modes where listed. Keep Header, Footer, ProductCard, and OfferRow server-compatible. Use semantic anchors for navigation and independent controls for card actions. [Base UI composition](https://base-ui.com/react/handbook/composition)
+- Add `@repo/components` to the web workspace dependencies and append it to `transpilePackages`. Both Next.js and Storybook compile Tailwind v4 through `@tailwindcss/postcss`, import the same theme, and explicitly scan component sources. In `apps/web/src/app/globals.css`, use `@source "../../../../packages/components/src"` alongside the web source. Apply `data-theme="dark"` to the root `<html>`. Register the package and cross-package build inputs in Moon and add the package manifest and source to the existing Docker build. [Tailwind source detection](https://tailwindcss.com/docs/detecting-classes-in-source-files) · [Next.js `transpilePackages`](https://nextjs.org/docs/app/api-reference/config/next-config-js/transpilePackages)
+
+## 3. Ordered build list
+
+1. **Button** — `children`, native button attributes and `ref`; `primary` / `secondary` / `ghost` × `sm` / `md` / `lg`, default `primary/md` and `type="button"`. Wrap Base UI Button.
+2. **IconButton** — `icon`, required accessible `label`, `aria-pressed?`, button attributes and `ref`; `secondary` / `ghost` × `sm` / `md`, default `ghost/md`. Compose Button.
+3. **Input** — `label`, `description?`, `error?`, native input attributes and `ref`; `text` / `search` / `number` × `sm` / `md`, default `text/md`. Wrap Base UI Input with associated label and messages.
+4. **Checkbox** — `label`, `checked?` / `defaultChecked?`, `onCheckedChange?`, `indeterminate?`, `disabled?`, `name?`, `value?`; one style. Wrap Base UI Root and Indicator.
+5. **Select** — `label`, `options` (`value`, `label`, `disabled?`), `value?` / `defaultValue?`, `onValueChange?`, `placeholder?`, `disabled?`, `name?`; one style, single selection. Wrap Base UI’s labeled trigger, portaled list, and items.
+6. **Disclosure** — `label`, `children`, `open?` / `defaultOpen?`, `onOpenChange?`; one style, closed by default. Wrap Base UI Collapsible Root, Trigger, and Panel.
+7. **Badge** — `children`, `tone?`; `neutral` / `accent` / `success` / `discount`, default `neutral`.
+8. **Price** — `amount`, `previousAmount?`, `prefix?`; `compact` / `default`, default `default`. Accept caller-formatted strings.
+9. **Header** — `brand` (`label`, `href`), `links?`, `search?`, `actions?`; one responsive layout with native navigation and optional content slots.
+10. **Footer** — `brand`, `groups` (`label`, `links`), `legal?`; one responsive layout with grouped links.
+11. **ProductCard** — `title`, `href?`, `image?` (`src`, `alt`), `platform?`, `region?`, `badge?`, `price?`, `actions?`; `default` / `sold-out`, default `default`. Provide a cover fallback and keep actions outside the detail link.
+12. **OfferRow** — `seller`, `detail?`, `ratingLabel?`, `price`, `badge?`, `action?`; `default` / `featured`, default `default`.
+13. **Filters** — `groups` (`id`, `label`, `options`), `selected`, `onSelectionChange(groupId, value, checked)`, `sort?`, `priceRange?`, `actions?`; one responsive layout with stacked disclosure groups on narrow screens. Compose Checkbox and Disclosure, with caller-supplied sort and price controls.
+
+## 4. Verification
+
+### Storybook accessibility
+
+Use Storybook 10 with `@storybook/react-vite`, `@storybook/addon-a11y`, and `@storybook/addon-vitest`. Set `parameters.a11y.test = 'error'` globally. Run the same stories through light and dark Chromium projects and apply the theme to the preview document root so axe also sees correctly themed Base UI portals. Cover every component, representative variants, keyboard selection and Escape, checkbox and disclosure changes, invalid fields, and open Select. Assert the computed palette in each project. Run `components:storybook-a11y` locally and in CI after the existing Chromium install. [Storybook accessibility tests](https://storybook.js.org/docs/10/writing-tests/accessibility-testing) · [Storybook Vitest integration](https://storybook.js.org/docs/10/writing-tests/integrations/vitest-addon/index)
+
+### Generated files and contrast
+
+Run `components:generate-theme` and review both generated artifacts. Extend `make check-generated` to regenerate the theme in a temporary directory and require an empty `diff -u` for both files alongside the existing OpenAPI checks. Add the token contrast test to `make test`. Test both palettes and interactive state pairs using WCAG relative luminance, with at least **4.5:1** for text and **3:1** for focus indicators and meaningful control boundaries against adjacent surfaces. [WCAG 2.2 contrast criteria](https://www.w3.org/TR/WCAG22/#contrast-minimum)
+
+### Next.js rendering
+
+Render Header and Footer in the root layout and a sample ProductCard on `/` alongside the existing API-health panel. Use the shared Button for the health recheck. Extend the existing Playwright suite to assert server-rendered banner, contentinfo, and product article with JavaScript disabled. Check a computed component style to prove Tailwind scanned the package. Run `make up` and `make smoke` for the production Compose rendering, same-origin health flow, and home-page axe check.
+
+## 5. ADRs and delivery
+
+- Extend the existing `packages/components/AGENTS.md` with ownership, export, token, and Storybook conventions. Write and index **ADR 0007, Shared component library** for package boundaries, Base UI, exports, and Next.js consumption, and **ADR 0008, Generated theme and accessibility checks** for token generation, contrast, and two-theme Storybook verification. Update the architecture, development, and CI docs.
+- Start `feat/03-components` from refreshed `origin/main`, open a draft PR early, and record `make check`, the Storybook accessibility run, and Compose smoke results before review. The visible `origin/main` is `42d796a`. This session could not authenticate a remote lookup or reach the Docker daemon, so confirm those prerequisites during implementation. At handoff, export the conversation with the client’s native feature, redact it locally, and include the ignored `.session-logs/` path.
+
+
+--- User | 2026-12-08T09:30:33.406+02:00 ---
+
+PLEASE IMPLEMENT THIS PLAN:
+# Eneba-themed shared component library
+
+Build `@repo/components` on `feat/03-components` for the shared marketplace surfaces. The package owns presentation and accessible interaction. Apps supply data, links, formatted prices, and business callbacks. The Next.js home page will use the dark theme, and Storybook will exercise both themes.
+
+## 1. Capture the design reference
+
+- Inspect the homepage for the header, search, navigation, typography hierarchy, and footer. [Eneba homepage](https://www.eneba.com/us/)
+- Inspect the games listing for product-card anatomy, price and discount treatment, sort controls, filters, and button states. [Eneba games listing](https://www.eneba.com/us/store/games)
+- Inspect the Elden Ring page for recommended and standard seller rows, offer metadata, and purchase buttons. Scroll to the offers and wait for the rows to render. Use the Minecraft listing as a fallback if offers are unavailable. [Elden Ring product page](https://www.eneba.com/us/steam-elden-ring-pc-steam-key-united-states) · [Minecraft product page](https://www.eneba.com/us/other-minecraft-java-bedrock-edition-pc-official-website-key-global)
+- Capture at **1440 × 900** and **390 × 844** in Chromium after fonts and relevant content load. Record the date, effective URL, locale, currency, viewport, and interaction state. Use computed styles and element bounds to record colors, font stacks, sizes, weights, line heights, letter spacing, gaps, padding, radii, borders, and shadows. Inspect default, hover, keyboard focus, pressed, selected, and disabled states where available.
+- Write `docs/design/eneba-reference.md` with a page and viewport log, a measurement table that maps observations to proposed tokens, and short anatomy notes for each shared block. The desktop spot check found a violet page, yellow primary actions, and a Metropolis font stack. Use those observations to inform an original violet-and-yellow palette, rounded surfaces, and a system sans-serif stack. Record any unavailable states and document the light palette as an adaptation.
+
+## 2. Package, theme, and Next.js wiring
+
+- Create a private ESM workspace package with React peers and explicit TypeScript source exports for each component, `./cn`, `./theme.css`, and `./theme-tokens`. Use imports such as `@repo/components/button`. Omit the root export and barrel. Use the shared strict TypeScript and ESLint configs.
+- Implement `cn()` with `clsx` and `tailwind-merge`, with caller classes last. Register custom typography utility names with the merger so `text-caption` and `text-foreground` can coexist. Use module-local `cva` recipes with static class strings, typed `variant` and `size` props, and explicit defaults. Use semantic tokens and Base UI state attributes for styling. [Tailwind theme variables](https://tailwindcss.com/docs/theme) · [Base UI customization](https://base-ui.com/react/handbook/customization)
+- Make `packages/components/theme.json` the source of truth for semantic light and dark colors and the shared typography, spacing, radius, and shadow scales. `scripts/gen-theme.mjs` will validate the input and generate deterministic `src/theme.css` and `src/theme-tokens.ts`. CSS exposes mode variables, `color-scheme`, and Tailwind v4 `@theme inline` aliases. TypeScript exports readonly, typed token values. The generator accepts `--out-dir` for freshness checks.
+- Wrap Base UI only at the interactive leaves. Preserve refs, names, native form behavior, keyboard interaction, focus, and controlled and uncontrolled modes where listed. Keep Header, Footer, ProductCard, and OfferRow server-compatible. Use semantic anchors for navigation and independent controls for card actions. [Base UI composition](https://base-ui.com/react/handbook/composition)
+- Add `@repo/components` to the web workspace dependencies and append it to `transpilePackages`. Both Next.js and Storybook compile Tailwind v4 through `@tailwindcss/postcss`, import the same theme, and explicitly scan component sources. In `apps/web/src/app/globals.css`, use `@source "../../../../packages/components/src"` alongside the web source. Apply `data-theme="dark"` to the root `<html>`. Register the package and cross-package build inputs in Moon and add the package manifest and source to the existing Docker build. [Tailwind source detection](https://tailwindcss.com/docs/detecting-classes-in-source-files) · [Next.js `transpilePackages`](https://nextjs.org/docs/app/api-reference/config/next-config-js/transpilePackages)
+
+## 3. Ordered build list
+
+1. **Button** — `children`, native button attributes and `ref`; `primary` / `secondary` / `ghost` × `sm` / `md` / `lg`, default `primary/md` and `type="button"`. Wrap Base UI Button.
+2. **IconButton** — `icon`, required accessible `label`, `aria-pressed?`, button attributes and `ref`; `secondary` / `ghost` × `sm` / `md`, default `ghost/md`. Compose Button.
+3. **Input** — `label`, `description?`, `error?`, native input attributes and `ref`; `text` / `search` / `number` × `sm` / `md`, default `text/md`. Wrap Base UI Input with associated label and messages.
+4. **Checkbox** — `label`, `checked?` / `defaultChecked?`, `onCheckedChange?`, `indeterminate?`, `disabled?`, `name?`, `value?`; one style. Wrap Base UI Root and Indicator.
+5. **Select** — `label`, `options` (`value`, `label`, `disabled?`), `value?` / `defaultValue?`, `onValueChange?`, `placeholder?`, `disabled?`, `name?`; one style, single selection. Wrap Base UI’s labeled trigger, portaled list, and items.
+6. **Disclosure** — `label`, `children`, `open?` / `defaultOpen?`, `onOpenChange?`; one style, closed by default. Wrap Base UI Collapsible Root, Trigger, and Panel.
+7. **Badge** — `children`, `tone?`; `neutral` / `accent` / `success` / `discount`, default `neutral`.
+8. **Price** — `amount`, `previousAmount?`, `prefix?`; `compact` / `default`, default `default`. Accept caller-formatted strings.
+9. **Header** — `brand` (`label`, `href`), `links?`, `search?`, `actions?`; one responsive layout with native navigation and optional content slots.
+10. **Footer** — `brand`, `groups` (`label`, `links`), `legal?`; one responsive layout with grouped links.
+11. **ProductCard** — `title`, `href?`, `image?` (`src`, `alt`), `platform?`, `region?`, `badge?`, `price?`, `actions?`; `default` / `sold-out`, default `default`. Provide a cover fallback and keep actions outside the detail link.
+12. **OfferRow** — `seller`, `detail?`, `ratingLabel?`, `price`, `badge?`, `action?`; `default` / `featured`, default `default`.
+13. **Filters** — `groups` (`id`, `label`, `options`), `selected`, `onSelectionChange(groupId, value, checked)`, `sort?`, `priceRange?`, `actions?`; one responsive layout with stacked disclosure groups on narrow screens. Compose Checkbox and Disclosure, with caller-supplied sort and price controls.
+
+## 4. Verification
+
+### Storybook accessibility
+
+Use Storybook 10 with `@storybook/react-vite`, `@storybook/addon-a11y`, and `@storybook/addon-vitest`. Set `parameters.a11y.test = 'error'` globally. Run the same stories through light and dark Chromium projects and apply the theme to the preview document root so axe also sees correctly themed Base UI portals. Cover every component, representative variants, keyboard selection and Escape, checkbox and disclosure changes, invalid fields, and open Select. Assert the computed palette in each project. Run `components:storybook-a11y` locally and in CI after the existing Chromium install. [Storybook accessibility tests](https://storybook.js.org/docs/10/writing-tests/accessibility-testing) · [Storybook Vitest integration](https://storybook.js.org/docs/10/writing-tests/integrations/vitest-addon/index)
+
+### Generated files and contrast
+
+Run `components:generate-theme` and review both generated artifacts. Extend `make check-generated` to regenerate the theme in a temporary directory and require an empty `diff -u` for both files alongside the existing OpenAPI checks. Add the token contrast test to `make test`. Test both palettes and interactive state pairs using WCAG relative luminance, with at least **4.5:1** for text and **3:1** for focus indicators and meaningful control boundaries against adjacent surfaces. [WCAG 2.2 contrast criteria](https://www.w3.org/TR/WCAG22/#contrast-minimum)
+
+### Next.js rendering
+
+Render Header and Footer in the root layout and a sample ProductCard on `/` alongside the existing API-health panel. Use the shared Button for the health recheck. Extend the existing Playwright suite to assert server-rendered banner, contentinfo, and product article with JavaScript disabled. Check a computed component style to prove Tailwind scanned the package. Run `make up` and `make smoke` for the production Compose rendering, same-origin health flow, and home-page axe check.
+
+## 5. ADRs and delivery
+
+- Extend the existing `packages/components/AGENTS.md` with ownership, export, token, and Storybook conventions. Write and index **ADR 0007, Shared component library** for package boundaries, Base UI, exports, and Next.js consumption, and **ADR 0008, Generated theme and accessibility checks** for token generation, contrast, and two-theme Storybook verification. Update the architecture, development, and CI docs.
+- Start `feat/03-components` from refreshed `origin/main`, open a draft PR early, and record `make check`, the Storybook accessibility run, and Compose smoke results before review. The visible `origin/main` is `42d796a`. This session could not authenticate a remote lookup or reach the Docker daemon, so confirm those prerequisites during implementation. At handoff, export the conversation with the client’s native feature, redact it locally, and include the ignored `.session-logs/` path.
+
+
+
+--- Assistant update | 2026-12-08T09:30:34.888+02:00 ---
+
+I’ll implement the approved plan in an isolated `feat/03-components` worktree. I’ll capture the reference first, then build the package and verify it through Storybook and Next.js.
+
+--- Assistant update | 2026-12-08T09:34:21.748+02:00 ---
+
+The desktop and mobile reference captures are in the draft PR. I also restored GitHub access and started Docker, so I can verify the implementation against the production Compose stack.
+
+--- Assistant update | 2026-12-08T09:36:50.993+02:00 ---
+
+Storybook has passed its light and dark browser suites. I also found a heading-level gap on the home page and will make the card’s heading fit its context. I’ll use the OpenAI Docs skill to check which native export options this client supports.
+
+--- Assistant update | 2026-12-08T09:38:53.566+02:00 ---
+
+`make check` passed, including the generated-file diff. The production Compose smoke suite also passed all four checks, including server rendering with JavaScript disabled and the existing API-health flow.
+
+--- Assistant update | 2026-12-08T09:42:51.775+02:00 ---
+
+The implementation is pushed to draft PR #2. GitHub has passed the repository checks, generated-file diff, docs, and both Storybook themes. Its Compose browser job is still running.
+
+--- Assistant | 2026-12-08T09:43:27.839+02:00 ---
+
+Implemented `@repo/components` with 13 presentational components, generated light and dark themes, and Storybook 10. Pushed `feat/03-components` to [draft PR #2](https://github.com/povkinas123/eneba-marketplace/pull/2). All GitHub checks passed.
+
+Added the [desktop and mobile design reference](</Users/povilas/.codex/worktrees/feat-03-components/eneba project/docs/design/eneba-reference.md>), ADRs 0007–0008, and the shared component guide.
+
+### Storybook accessibility
+
+All 54 Chromium tests passed across light and dark themes, with axe violations configured to fail the run.
+
+### Generated files and contrast
+
+`make check` passed. Both generated theme files matched fresh output, and both palettes passed the contrast tests.
+
+### Next.js rendering
+
+All four Compose smoke tests passed. Header, Footer, and the sample ProductCard rendered in the dark theme with JavaScript disabled. The API-health interaction and page axe check also passed. [Local preview](http://127.0.0.1:3000/)
+
+The desktop app held the native CLI export lock, so I saved a [redacted local transcript](</Users/povilas/.codex/worktrees/feat-03-components/eneba project/.session-logs/feat-03-components.md>).

@@ -1,0 +1,47 @@
+/root/schema
+
+Codex session ID: 01a254a3-c9d8-7122-8d53-175e25c28405
+Started: 2026-12-08T09:52:29.913+02:00
+Status: Active chat
+Parent session ID: 01a254a3-89fb-7de0-94b4-410d3557484e
+Agent: Ptolemy
+
+--- Message from /root | 2026-12-08T09:52:29.908+02:00 ---
+
+gAAAAABrF7c9ij14OKlN1uCXsIrETjzZIbaetX6Fvq0GJZK6PmuHlvhstwAfXSd96XMYG3N_zqyme8ja6zhQC2PFHEyjIqRvq7u3ZnhyNIs2pOwmxOt_-sNpz601nZzzpzWCVMRHwngv9aVIK0yYeiH7HR_DRW7oq_WMWMNiYM-mFOa_ElnBAutXe81wsLb1gZkH6Fi25BWDDzxcBWhLl6vG9j0jqRA0XAOGJOseZUmaqHr7pK-OPorE0RKxAxFHaIZQ8DL6VrIDP3hxP13Zk_kLTUyMzssRZSDdRnRFVbEKvF81vrYMV7KIC54jIfnUIV4dx2Yh1qyOI3iRdy1ZoBUyCB_uIZsXVmIJXF0ZN586VCjV-8hns0pR70Sse04Dhi2bEQw_yTleyHDnuvR-wYBPvSTbUr95XuGQ7vB4uw2tb0TdGrxm_9504ufK_THugyuhtfJMhJ04hhKnFQEyD2ftepOhm8BXxOWXcOwDz7D9LMIxg2wY8fU=
+
+--- Message to /root | 2026-12-08T09:52:49.601+02:00 ---
+
+gAAAAABrF7dRBhUcOO08KvDsW-OHQjQ4F8k2E1gpZ90TyriA-keWQyqFHsosGbikHEPo-3uXDcoFnFj6Ql_no4Sgs93WpB3M08tIiNYuhDrc4bCzso6fk78oh8CAKI-mgDvTBNxDUbPzn8j4y6jc33VJfZ8lkbaLM08I0bosHeQf5-6qt-e8u9v68hqpkIqmFlh6FZ0P-nt7N_Q5hdwb6ROrQHbYjUW4gug0rz45CuMAEuOyE4xZe0pNJ8xfHlHDASYFiP-4eJpi-Ta3NXh6slmZOOUpsFrpZC09P07ZHB_rzGdYOTxtkecg41MpdOgxtf_0LRZQPDrs1nIj0-2c8sElOxwXzN9-nB7sImifpqvhwoWwpuXYAquPAh3j7PZqtmTlZ4l1AKwGxUErODIu2ashA3EOKR3tfVXuENJQCHG5jEhxcXhcB8gOcNyMvRi_MNpA_5V59PkK5jtw1tzngnW_WaxWfdHak5dH6RAjrrr5pMP8NgoRJM-3kD-7FsrTmcxjQRFOynhJQxDBL2lAhJ-nSI8XrT-HxjQ0vcAi8jDIYvxQ8bAEmzj59D4IHWy8FX3D56RHmIfiejCkm3MULHSWxa9n-pr-d3uIGsn5OVly6JoV4YEphZy3Mm5BIAnL2ZLMbU5BtmoSDKwTdV3T9Is_zqNnI6d7Eif328mckgKmZH36kUemRpJLhl_40TtwAd97_u488G49p1R_Qz5HOEHHmrOQkJO7NXQHehIcj8kfk-K3_-OqpgSmsZJCQm8fmQpiGPPGl-raJKwo2qN3JfWyuNoi4ll0G3AbMXoAI7ofdpeiFHSyrILVNSWFYH7Oo_1pb0P2MfJRZc6U1_0mME5dCfpTYQNqd03hkgIozeb782w6uMrfb2h6wKAfBMDItmKuarugqQRhMwUMb51HWdg9P3lHoQDH-KQTSlTZ6jzEICMOklil8b2lM-iJIn2miElDfUeZM4x-BdYEIeaade_FLW0aCMjjoo9cVUFkGK9ehmMAomZR8hFTR3ZbAxMXBi7N3v_-CCFMEZ0ZKdFUx8KJfVdb99wjRDwox7jQhW8gCKRlz2_wPTJbCcF39WH3uBiXw8hn2TO8JA8d5pSlCx_jvQtPHMcf7g-NabOWO6BEFiLsDV-IibQpHwDim69xhHSchgptPqVY
+
+--- Message to /root | 2026-12-08T09:53:34.830+02:00 ---
+
+gAAAAABrF7d-zlKXezT8X2tuPh762ybHX8KX8s7Q6MWkLY8nN7zlHifKf_6hRPduWsgafyKqa75egRNKvQ6aJCxxtvLgLmaPB7kuLeyNzznTazURwdsXyMqNkM6Zcl0-wyDSgxuny_bpDqZrveMwZC-gzYJxhHwkoqTgN-BXiB6hUvSVLNZHa6S8IvRBMZL7wX-4EW-iuq6aqneb-ZsdaUkejG0xu5oHQspegUF-J8gwZZmvrRQTnNCv5F5VeB3d_yL6Td-YENaWFyGi5J7AMaGIQSAOJBJJVrjbJN0ltsy5yFMv7caBOEdDcZEetwVxspD5IB2eqFekDES4Wg365bZRVa0uZ72VHm0AbwIfElQUzSiliZTg_am6ZILZdWXoWCO_DDIpy0MIexbYG1yrFVr38lDHpARKnDtQGGm4abv_SxUIott1ugSW_GJMWmfdN-OsdIsVq-3Q3j3KLG7_N0AJM_1Pjk9Kc-oBo1-G0YEe21yRKWj3lOnmyPEKOgdmn4l8lgV_98PDOaEjQPqwV3CDEnION-ywr-6iMjO2Kb2e436nAoE55jjTt8OycTkiGmRZRgvSDOm9Z0D37w2lEpDkW-8e2PgTEJiVrGjlm-kmZhV89gWyC2TYxf_iSN5bvddIbpzfMTM_udORyZw5y_QdMLeMrBMz0lnIUfXH2PgJVynnNLQMHfom6BHnqUumzt8l7sDFVIq9iXehHkrhZJBapbZHO6vrQPbk4h1RZaFrsyueUOLKoRuvXg9aIZxzNEwGQqKPHBx1dHXQjTsxlbYXbvT0AregLdyNXzRITE-7JOIc7h7b5EVsadksqi-hZ1twXPcYq1IJ2aAjNmj3Bz90p_2mwspu3vKxcaEEIw7hzXriDflOiu2-VyujVUNmFunrHNNgat6oxBVQOlb0xaKk06Pz0SVwqn5f5rGQq2_Tkr7PmWonJqrhYJAUSdCB50lhctzAWTa0mFhyXeR9XDxTbbSRbImLeenjgrxR5ImMgh9PvdLvED8pdxFyTWgql59UrEAvbryfsABTns1p7VfDYwvKQFDecOLSMFpF2_lchlWl0O-NXo9s2CilTGtk-lQvoipR1tndbfHkHQn1laU_SvWwVBtueG5AXTuUBJmy0ehnfV22s10f9ONzcU0-jOYS-9g1pNB2RrZ9aIdbPaAaaw2ZfZbfHm9yxkeZSozwHrGDFooIngdFoFmb7OEFzwHkgkIJ-DtXS1Wl05L3Vcf-_ihKnpTC32lmRE1dl73m57X9o5qQD-wO7OUhW1CtwD7zcOp6zZEZcSbIYWtthyVs-FoE-m2x14naj_1Df1P2_B9SpKjO6gTJVywDLD73NRk5qXD97_4LIvOS_SDc5TXCmFTqL-S1bitGKshsPB4F-maoPgReJ4Ya6GCyiAhiffFCuLS_BmcXnpPaQFe97MZfYZ0BeoBqYm26IVRsulo9IlwcADSU5Zz53JBHjypXxVuVj074-y6cFnPHVhP9KFhJqpNTGZI5P6nP2X58MscUmVjvy2KkKqamUNIYi3w8XIJE5qBbqsBgalw0Dy07KmF6DDBZ0D9nhUn9NfUiBJBDo-tdHB4U1POrQb6VHUk_npYti2gVWghNVtEGUmkXgLzPtazPvOckvXSjsjJLkBp8mC1aBcVituPid15-63x7-CApwgv34O5z1IOefMU0lQh_ssljwbPZSBGHgZ16jt5shsNvQlgEKGFvXgi0qkElv2iM0CIk4AZIgTcCNm8rF8PRi3INeCEjaokqogvRVQ2kMiFr_SnWh8ZLWcae7yNWRBH1pW06KtfewpFNQakLjKdAdeRdnF3_vSSoabqm6vtVb_ophzKH-OleEDMA3qtHNMYT9ITHT7iuU45rvD-6TrLDLKLP8JKDHpz-QGTYws7de19AO_wJVegb5m5qbze76JsjYHQCSGXLfBv3nSPHcBwC1Zg1XyX6bsg9vEPxfH-f-9hGPFsGce4l5W2ekC_Nc7KTTceNCHDg0sarBhw7PxEQTBb2AWL-DrWLCvbP7Pp8TTr0vOk6dQ5hANapkTRDiX0RFnjJsgnem1MGlONii92q894UBpUjqTCU4a1FYmn39-VI1_MBjAFen21XmZPHgJ6LHcEqa5Tfgv7KE5c3Rcx-ijl8breVxxHjKeFMEUPAlEZkxhIXDZfvQ5FbUm5S8vIvXTAzh48Bbg9MMs-s1NVJ6ncGGzJxT148rLs0zKZYc-N3S4k0ERBe2S5jg_t2MplcE8bTpelOmnmGPFhhuBRfv8BTPzqL4igsUtg4vtCWk-uu5wVb8rX9IoTUzmwhjCnsc_jH881u_gWIh5_dtpjTg7pwhg6gGiI_hQdQa5Qz7h9CDTK1Ap7r5JUxkFB54HrrdeO0I-1d4ps1izY_t0cFsNd9cGH6ikgXr_00bp9khlILWy5_Xsl9MLnfi4_hf3HCePG3bVW6k2-pav1YCq7D83MpN46Si8kcnIDceca9fWa69Rwu-UX9U9vz5saWSdAYpph-XbEZ3nM2cldqnmWopkYf23Q35Q1L2IaNzHALTjLIE1wIPdK7BVTExjWcX135dhiIM3XrOdtlaq7UI5xNvy4Sy8QCCUZO6o9U8gVBPHpLRmiZ57Gy4mn3tE-DWT9aLnxjcPN8Czebtisi3tGzSlSrEBUxiUihZJzteF2lGd1RRb1_h0hs39R0vTRIw0k8vQZw0wX7_nbW8WIQOl7cxxUlgpmDj6P2jPchQ4xKTbOQaclKdkCu579f2XRoNz2hzmddeuUAeB2fdRQbMpCiN6QKLz7obUX_2ZNkMeofl0Dt4-UwDXQhYufk9ffgt7ZwV1J462Y62X1gflTqRZiChT4GTNnbkpegNAiLQwW7b8xnhE4FkEl82UGxkZCqTQcubfBGVchXvYIq3Ve0_i5wwaKBR22KMqU-04XoQvLRzI7ivDCD1pF-UpfuCel6rKERQeZMquLfNIqMiqnexC0bAWZU4OuxF_81YAKAW3qvUZPZCrLhGRaLq2PipOL3277ZF-zzXazYZYg9vzxOCea4wZtKY_iinYrbmAn1sNpfF1-7zplE8GVeDHTlVxja8HvsMJUfDuZcodPZRknyhoOmjvt95_jx8huShEoQZfYAoq_GyIy6QujYpjuQH3PiX03-V3oviNGA2nEVxQxI87OtzXQxnuwuWwuCmvrQxxW87d4vYeFuG9aLJ077xDCzrJu2ucugqprU
+
+--- Message to /root | 2026-12-08T09:53:54.974+02:00 ---
+
+gAAAAABrF7eSrp7MJmWKFe7e1YNeQScxIhkvg3J-YfJ1q6u63OxWDBvk2Izn67xtTx_dtQE1vq1Z7IPnVjBSa-SmeKaOKjvQ9mb_88fK0fQ-q4Rgw_Y8y42lyOFCERRA1h4v6oVMaKT4XP0tPBllurF3oFG1pybW24i6AtcRFLr-mRQsFunoJW-J75JcoV3gO0xdF1X_erd5mwpFP0ym_XJ3Pn2xdln66wtIeHhmPmWXmWBQKLygfkabGUDkFcOppAmubGnDPs1CafEtq_ZpAueORXwvNe19lvhSorjuZing6woBc2uUmk7Sp5MmYFu9CAPEsqv9miERuIQleZZtLj_FcOVtE9o2a-feCVD7PPLpBrnNN6zptor1NvrHpX7JDXAKCaSy610dQJkMlEZ-LS7a3zWOgympXU8AfV6xAnhjYNJhAo_yCIstoqbx1AhaWoiu3lFyAfeEpzRwNMYBCuhycSMTEo4UZzK78DnAHP3KZHry7F9pjSxmCYdjHyPwieOmFhwmshSl4zet5bWFKpAErd9f1GC_ngeAKjIIWdBOUpW-nJU1RMZitbQlo0IaXzKS6coPN5Rn1iiH6pMhXM16gZaOsHvGMd0PGoJ1EpusBu32FLKtTWm7BAb9SrHLuGlmKczQwy1EYjogt3JKZHXfrrd3HPL75ApOO0nKPJtyXba5adBY8JSwYk_lQEU4iNpwgiYzz2t_jdFTJyqIU82I5FyNpd739h7PX92EVg3pYQ5B8HoA7nKY6JEKP0CN0yaEeIcZdkwkVA3tvqSpRD2HHIG4DPZoDQ==
+
+--- Assistant | 2026-12-08T09:54:23.191+02:00 ---
+
+The current repository has no commerce schema or product requirements beyond the design reference. That reference establishes products with platform and region fields, offers from multiple sellers, and homepage merchandising. The local component branch has ADRs 0007 and 0008. The requested `f78fcf0` object is absent, and the GitHub remote requires authentication.
+
+I recommend these initial tables:
+
+| Schema | Tables and ownership |
+| --- | --- |
+| `catalog` | Products, sellers, offers, and individual license keys. Use unique canonical slugs, foreign keys from offers to products and sellers, and one offer per product, seller, and currency. |
+| `home` | Sections and ordered section-product placements. Foreign keys reuse catalog products. Independent placement lets merchandising change without reclassifying the catalog. |
+| `cart` | Carts and offer quantities, with a unique line per cart and offer. A cart belongs to an app profile or an opaque guest token represented by its digest. |
+| `checkout` | Checkout attempts, with a unique idempotency key within each cart. |
+| `orders` | Orders and line items. Snapshot unit price, currency, and product name. Use an order/line currency foreign key to prevent mixed-currency totals. |
+| `account` | App-owned profiles with stable UUIDs for commerce references. |
+| `auth` | Reserve the schema for Better Auth. Generate its `user`, `session`, `account`, and `verification` tables in the auth feature, apply the reviewed SQL with Goose, then link profiles to `auth."user"` through a unique foreign key. |
+
+Store amounts in `bigint` cents with nonnegative checks. EUR is the grounded initial currency. Compare, multiply, and sum integers to preserve exact amounts and explicitly define minor units before adding currencies with different scales.
+
+A key is `available`, `reserved`, or `sold`. A row check requires checkout owner and `reserved_until` only for `reserved`, and an order line only for `sold`. A composite foreign key ensures the sold key and order line refer to the same offer. Add partial availability and expiry indexes by status. Future checkout transactions can use row locks and a current-time condition for acquisition or recovery. A stored expiry can pass naturally, so time-based eligibility belongs in the transaction query.
+
+Build the trigram index on catalog product names. Search can initially read the catalog directly. Keep `unaccent` available for later normalized search, since PostgreSQL cannot use its default stable function directly as an index expression. For the first query, use `GetActiveProductBySlug`, expose it through `catalog.Store`, and test active, inactive, and missing products using migrated Testcontainers Postgres.
+
+Better Auth documents explicit `database.schemaName: "auth"` for its Kysely PostgreSQL adapter and schema-qualified generated DDL. [PostgreSQL adapter](https://better-auth.com/docs/adapters/postgresql) · [Core database schema](https://better-auth.com/docs/concepts/database#core-schema)
