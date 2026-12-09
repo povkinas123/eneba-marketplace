@@ -27,6 +27,8 @@ Features can import their own code and shared infrastructure. Compose work spann
 
 The web root layout composes Header and Footer, and the home product blocks reuse ProductCard. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
 
+The root layout supplies the footer’s Browse and Your account link groups. Catalog previews show Browse. The shared Footer keeps the available groups visible at every viewport width and places them below the brand on mobile.
+
 ## PostgreSQL
 
 `cmd/api` opens and pings a pgx connection pool before serving HTTP and closes it after shutdown. The shared `internal/platform/db` package handles configuration and pool creation. The `migrate up` subcommand uses embedded migrations from `internal/platform/migrations` and serializes migration runners with a PostgreSQL advisory lock. In Compose, the migration service runs after database initialization, and the API starts after migration succeeds.

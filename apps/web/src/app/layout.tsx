@@ -10,6 +10,27 @@ import { StorefrontHeader } from "./storefront-header";
 import "./globals.css";
 
 const brand = { label: "Eneba Marketplace", href: "/" };
+const store = { label: "Store", href: "/store" };
+const giftCards = {
+  label: "Gift cards",
+  href: catalogHref(store.href, { type: ["gift_card"] }),
+};
+const browse = {
+  label: "Browse",
+  links: [
+    store,
+    { label: "Games", href: catalogHref(store.href, { type: ["game"] }) },
+    giftCards,
+  ],
+};
+const account = {
+  label: "Your account",
+  links: [
+    { label: "My account", href: "/account" },
+    { label: "Orders", href: "/account/orders" },
+    { label: "Game keys", href: "/account/keys" },
+  ],
+};
 
 export const metadata: Metadata = {
   title: "Eneba Marketplace",
@@ -22,13 +43,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <>
       <StorefrontHeader
         brand={brand}
-        links={[
-          { label: "Store", href: "/store" },
-          {
-            label: "Gift cards",
-            href: catalogHref("/store", { type: ["gift_card"] }),
-          },
-        ]}
+        links={[store, giftCards]}
         actions={
           preview ? undefined : (
             <>
@@ -41,12 +56,12 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       {children}
       <Footer
         brand={brand}
-        groups={[
-          {
-            label: "Development",
-            links: [{ label: "API health", href: "/health" }],
-          },
-        ]}
+        groups={preview ? [browse] : [browse, account]}
+        legal={
+          <p>
+            © {new Date().getUTCFullYear()} {brand.label}
+          </p>
+        }
       />
     </>
   );
