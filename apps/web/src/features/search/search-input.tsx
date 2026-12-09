@@ -2,6 +2,7 @@
 
 import { Button } from "@repo/components/button";
 import { Combobox, type ComboboxOption } from "@repo/components/combobox";
+import { IconButton } from "@repo/components/icon-button";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { productPath } from "@/lib/product-path";
@@ -45,7 +46,7 @@ export function SearchInput({ prominent = false }: { prominent?: boolean }) {
       className={
         prominent
           ? "flex min-w-0 flex-1 items-start gap-2 [&_input]:min-h-12"
-          : "flex items-start gap-2"
+          : "relative flex [&_input]:min-h-11 [&_input]:bg-background [&_input]:pr-12"
       }
       onSubmit={close}
     >
@@ -73,13 +74,20 @@ export function SearchInput({ prominent = false }: { prominent?: boolean }) {
         }}
         onOptionSelect={selectOption}
       />
-      <Button
-        type="submit"
-        size={prominent ? "lg" : "md"}
-        variant={prominent ? "secondary" : "primary"}
-      >
-        Search
-      </Button>
+      {prominent ? (
+        <Button type="submit" size="lg" variant="secondary">
+          Search
+        </Button>
+      ) : (
+        <IconButton
+          type="submit"
+          label="Search"
+          className="absolute inset-y-0 right-0 size-11 rounded-l-none"
+          icon={
+            <span className="relative -translate-x-px -translate-y-px size-3.5 rounded-full border-[1.5px] border-current after:absolute after:right-[-5px] after:bottom-[-2px] after:h-px after:w-1.5 after:rotate-45 after:bg-current" />
+          }
+        />
+      )}
     </form>
   );
 }

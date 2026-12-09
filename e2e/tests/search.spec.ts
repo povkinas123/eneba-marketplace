@@ -18,6 +18,51 @@ function homeSearchInput(page: Page) {
   });
 }
 
+test("the header keeps browse links visible and gives mobile search its own row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/store");
+  const header = page.getByRole("banner");
+  const store = header.getByRole("link", { name: "Store", exact: true });
+  const giftCards = header.getByRole("link", {
+    name: "Gift cards",
+    exact: true,
+  });
+  const cart = header.getByRole("link", { name: /Cart 0 items/ });
+  const input = searchInput(page);
+  const position = (element: Element) => {
+    const { top, right, bottom, left, width } = element.getBoundingClientRect();
+    return { top, right, bottom, left, width };
+  };
+
+  await expect(store).toHaveAttribute("aria-current", "page");
+  const desktopStore = await store.evaluate(position);
+  const desktopInput = await input.evaluate(position);
+  const desktopCart = await cart.evaluate(position);
+  expect(desktopStore.top).toBeCloseTo(desktopInput.top);
+  expect(desktopCart.top).toBeCloseTo(desktopInput.top);
+  expect(desktopStore.right).toBeLessThan(desktopInput.left);
+  expect(desktopInput.right).toBeLessThan(desktopCart.left);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  const mobileCart = await cart.evaluate(position);
+  const mobileInput = await input.evaluate(position);
+  const mobileStore = await store.evaluate(position);
+  expect(mobileInput.top).toBeGreaterThan(mobileCart.bottom);
+  expect(mobileStore.top).toBeGreaterThan(mobileInput.bottom);
+  expect(mobileInput.width).toBeGreaterThan(240);
+  await expect(
+    header.getByRole("button", { name: "Search", exact: true }),
+  ).toBeVisible();
+
+  await giftCards.click();
+  await expect(page).toHaveURL(/\/store\?type=gift_card$/);
+  await expect(giftCards).toHaveAttribute("aria-current", "page");
+  await expect(store).not.toHaveAttribute("aria-current", "page");
+  await expect(input).toBeVisible();
+});
+
 test("a header typo suggests the correct product and opens it by keyboard", async ({
   page,
 }) => {

@@ -4,10 +4,11 @@ import { cn } from "./cn";
 export type NavigationLink = {
   label: string;
   href: string;
+  current?: boolean;
 };
 
 export type HeaderProps = {
-  brand: NavigationLink;
+  brand: NavigationLink & { compactLabel?: string };
   links?: readonly NavigationLink[];
   search?: ReactNode;
   actions?: ReactNode;
@@ -28,31 +29,46 @@ export function Header({
         className,
       )}
     >
-      <div className="mx-auto grid max-w-7xl grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-4 py-4 sm:px-6 lg:grid-cols-[auto_1fr_auto]">
+      <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-2 [reading-flow:grid-rows] sm:px-6 lg:grid-cols-[auto_auto_minmax(0,1fr)_auto] lg:gap-x-4 lg:py-3">
         <a
           href={brand.href}
-          className="justify-self-start rounded-control text-title font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+          aria-label={brand.compactLabel ? brand.label : undefined}
+          className="col-start-1 row-start-1 inline-flex min-h-11 items-center justify-self-start rounded-control text-lg font-bold tracking-tight focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          {brand.label}
+          {brand.compactLabel ? (
+            <>
+              <span className="lg:hidden">{brand.compactLabel}</span>
+              <span className="hidden lg:inline">{brand.label}</span>
+            </>
+          ) : (
+            brand.label
+          )}
         </a>
-        {search != null && (
-          <div className="col-span-full row-start-2 min-w-0 lg:col-span-1 lg:col-start-2 lg:row-start-1">
-            {search}
-          </div>
-        )}
         {actions != null && (
-          <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-2 lg:col-start-3">
+          <div className="col-start-2 row-start-1 flex min-w-0 flex-wrap items-center justify-end gap-1 lg:col-start-4">
             {actions}
           </div>
         )}
+        {search != null && (
+          <div className="col-span-full row-start-2 min-w-0 lg:col-span-1 lg:col-start-3 lg:row-start-1">
+            {search}
+          </div>
+        )}
         {links && links.length > 0 && (
-          <nav aria-label="Primary" className="col-span-full">
-            <ul className="flex flex-wrap gap-x-2 gap-y-1">
-              {links.map(({ label, href }) => (
+          <nav
+            aria-label="Primary"
+            className={cn(
+              "col-span-full lg:col-span-1 lg:col-start-2 lg:row-start-1",
+              search != null ? "row-start-3" : "row-start-2",
+            )}
+          >
+            <ul className="flex flex-wrap gap-1">
+              {links.map(({ label, href, current }) => (
                 <li key={href + ":" + label}>
                   <a
                     href={href}
-                    className="inline-flex min-h-8 items-center rounded-pill px-3 text-label font-semibold text-muted hover:bg-surface-raised hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+                    aria-current={current ? "page" : undefined}
+                    className="inline-flex min-h-11 items-center rounded-control px-2.5 text-label font-semibold text-foreground hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground"
                   >
                     {label}
                   </a>

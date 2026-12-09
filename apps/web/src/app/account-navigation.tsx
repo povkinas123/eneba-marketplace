@@ -17,7 +17,7 @@ export function AccountNavigation() {
   return (
     <Link
       href={userId ? "/account" : "/sign-in"}
-      className="shrink-0 rounded-control px-2 py-2 text-label font-semibold hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-focus"
+      className="inline-flex min-h-11 shrink-0 items-center rounded-control px-2 text-label font-semibold hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-focus"
     >
       {userId ? "Account" : "Sign in"}
     </Link>

@@ -21,14 +21,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   const content = (
     <>
       <StorefrontHeader
-        brand={brand}
-        links={[
-          { label: "Store", href: "/store" },
-          {
-            label: "Gift cards",
-            href: catalogHref("/store", { type: ["gift_card"] }),
-          },
-        ]}
+        brand={{ ...brand, compactLabel: "Eneba" }}
+        giftCardsHref={catalogHref("/store", { type: ["gift_card"] })}
         actions={
           preview ? undefined : (
             <>
