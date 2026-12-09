@@ -159,7 +159,10 @@ test("manages profile and sessions, then reveals and copies a purchased key", as
     await otherContext.close();
   }
 
-  await page.getByRole("link", { name: "Orders", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Account", exact: true })
+    .getByRole("link", { name: "Orders", exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { name: "Orders", exact: true }),
   ).toBeVisible();

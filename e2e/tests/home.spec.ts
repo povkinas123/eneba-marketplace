@@ -151,8 +151,18 @@ test("homepage browse links open the corresponding store filters", async ({
   expect(filters.getAll("type")).toEqual(["game"]);
   expect(filters.getAll("platform")).toEqual(["Steam"]);
 
-  await page.getByRole("link", { name: "Gift cards", exact: true }).click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Gift cards", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/store\?type=gift_card$/);
+
+  await page
+    .getByRole("contentinfo")
+    .getByRole("navigation", { name: "Browse" })
+    .getByRole("link", { name: "Games", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/store\?type=game$/);
 });
 
 for (const viewport of [
