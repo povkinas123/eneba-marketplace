@@ -2,9 +2,9 @@
 
 import { Button } from "@repo/components/button";
 import Link from "next/link";
-import { useState, type SubmitEvent } from "react";
+import { useId, useState, type SubmitEvent } from "react";
 import { authClient } from "@/lib/auth/client";
-import { authPath, safeReturnTo } from "@/lib/auth/return-to";
+import { authPath } from "@/lib/auth/return-to";
 import { useHydrated } from "@/lib/use-hydrated";
 
 type Mode =
@@ -18,9 +18,18 @@ const labels = {
   "verify-email": "Send verification link",
 };
 
+const pendingLabels = {
+  "sign-in": "Signing in…",
+  "sign-up": "Creating account…",
+  "forgot-password": "Sending reset link…",
+  "reset-password": "Resetting password…",
+  "verify-email": "Sending verification link…",
+};
+
 const inputClass =
-  "min-h-10 w-full rounded-control border border-control bg-surface px-3 text-body text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
-const linkClass = "font-semibold underline underline-offset-4";
+  "min-h-11 w-full rounded-control border border-control bg-background px-3 text-body text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
+const linkClass =
+  "inline-flex min-h-11 items-center rounded-control text-label font-semibold text-foreground underline underline-offset-4 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
 
 function readValue(form: FormData, name: string) {
   const value = form.get(name);
@@ -43,7 +52,10 @@ export function AuthForm({
   token?: string;
 }) {
   const hydrated = useHydrated();
-  const [busy, setBusy] = useState(false);
+  const passwordId = useId();
+  const [passwordVisible, setPasswordVisible] = useState(false);
+  const [busy, setBusy] = useState<"email" | "github" | null>(null);
+  const [recovery, setRecovery] = useState<"verify" | "reset" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const signInPath = authPath("/sign-in", returnTo);
@@ -52,12 +64,14 @@ export function AuthForm({
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     const form = new FormData(event.currentTarget);
     const email = readValue(form, "email");
     const password = readValue(form, "password");
-    setBusy(true);
+    setBusy("email");
     setError("");
     setMessage("");
+    setRecovery(null);
 
     try {
       if (mode === "sign-in") {
@@ -68,6 +82,7 @@ export function AuthForm({
         }
 
         if (!demoAuthWithoutEmail && error.code === "EMAIL_NOT_VERIFIED") {
+          setRecovery("verify");
           setError(
             "Verify your email before signing in. Check your inbox for a verification link.",
           );
@@ -140,6 +155,7 @@ export function AuthForm({
           newPassword: password,
         });
         if (error) {
+          setRecovery("reset");
           setError(
             "This reset link may be invalid or expired. Request a new link and try again.",
           );
@@ -150,13 +166,16 @@ export function AuthForm({
     } catch {
       setError("We couldn’t complete the request. Try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function signInWithGitHub() {
-    setBusy(true);
+    if (busy) return;
+    setBusy("github");
     setError("");
+    setMessage("");
+    setRecovery(null);
     try {
       const { data, error } = await authClient.signIn.social({
         provider: "github",
@@ -172,29 +191,74 @@ export function AuthForm({
     } catch {
       setError("We couldn’t start GitHub sign-in. Try again.");
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
-  const needsPassword = mode !== "forgot-password" && mode !== "verify-email";
+  const isSignIn = mode === "sign-in";
+  const isSignUp = mode === "sign-up";
+  const needsPassword = isSignIn || isSignUp || mode === "reset-password";
+  const showGitHub = githubEnabled && (isSignIn || isSignUp);
 
   if (mode === "reset-password" && !token) {
     return (
-      <p className="text-body">
-        This reset link is invalid or expired.{" "}
-        <Link href="/forgot-password" className={linkClass}>
+      <>
+        <p className="text-label text-muted">
+          This reset link is invalid or expired.
+        </p>
+        <Link
+          href="/forgot-password"
+          className="inline-flex min-h-12 items-center justify-center rounded-control bg-primary px-4 text-label font-semibold text-primary-foreground hover:bg-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        >
           Request a new link
         </Link>
-        .
-      </p>
+        <Link href={signInPath} className={`${linkClass} justify-self-center`}>
+          Back to sign in
+        </Link>
+      </>
     );
   }
 
   return (
-    <>
+    <div className="grid gap-3">
+      {error && (
+        <p
+          className="rounded-control border-s-2 border-danger bg-background px-3 py-2 text-label text-danger"
+          role="alert"
+        >
+          {error}
+        </p>
+      )}
+      {recovery === "verify" && (
+        <Link
+          href={verificationPath}
+          className={`${linkClass} justify-self-start`}
+        >
+          Resend verification email
+        </Link>
+      )}
+      {recovery === "reset" && (
+        <Link
+          href="/forgot-password"
+          className={`${linkClass} justify-self-start`}
+        >
+          Request a new link
+        </Link>
+      )}
+      {message && (
+        <p
+          className="rounded-control bg-success px-3 py-2 text-label text-success-foreground"
+          role="status"
+        >
+          {message}
+        </p>
+      )}
       <form method="post" onSubmit={(event) => void submit(event)}>
-        <fieldset disabled={!hydrated || busy} className="grid min-w-0 gap-4">
-          {mode === "sign-up" && (
+        <fieldset
+          disabled={!hydrated || busy !== null}
+          className="grid min-w-0 gap-3"
+        >
+          {isSignUp && (
             <label className="grid gap-1 text-label font-semibold">
               Name
               <input
@@ -212,7 +276,9 @@ export function AuthForm({
               <input
                 name="email"
                 type="email"
-                autoComplete="email"
+                autoComplete={isSignIn ? "username" : "email"}
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 className={inputClass}
               />
@@ -220,29 +286,38 @@ export function AuthForm({
           )}
           {needsPassword && (
             <div className="grid gap-1 text-label font-semibold">
-              <label htmlFor="auth-password">
+              <label htmlFor={passwordId}>
                 {mode === "reset-password" ? "New password" : "Password"}
               </label>
-              <input
-                id="auth-password"
-                name="password"
-                type="password"
-                autoComplete={
-                  mode === "sign-in" ? "current-password" : "new-password"
-                }
-                required
-                minLength={
-                  mode === "sign-in" ? undefined : minimumPasswordLength
-                }
-                maxLength={128}
-                aria-describedby={
-                  mode === "sign-in" ? undefined : "auth-password-help"
-                }
-                className={inputClass}
-              />
-              {mode !== "sign-in" && (
+              <div className="relative">
+                <input
+                  id={passwordId}
+                  name="password"
+                  type={passwordVisible ? "text" : "password"}
+                  autoComplete={isSignIn ? "current-password" : "new-password"}
+                  required
+                  minLength={isSignIn ? undefined : minimumPasswordLength}
+                  maxLength={128}
+                  aria-describedby={isSignIn ? undefined : `${passwordId}-help`}
+                  className={`${inputClass} pe-18`}
+                />
+                <button
+                  type="button"
+                  aria-label={
+                    passwordVisible ? "Hide password" : "Show password"
+                  }
+                  aria-controls={passwordId}
+                  onClick={() => {
+                    setPasswordVisible((visible) => !visible);
+                  }}
+                  className="absolute inset-y-0 end-px min-w-14 rounded-control px-2 text-caption text-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-3 focus-visible:outline-focus"
+                >
+                  {passwordVisible ? "Hide" : "Show"}
+                </button>
+              </div>
+              {!isSignIn && (
                 <p
-                  id="auth-password-help"
+                  id={`${passwordId}-help`}
                   className="text-caption font-normal text-muted"
                 >
                   Use at least {minimumPasswordLength} characters.
@@ -250,52 +325,55 @@ export function AuthForm({
               )}
             </div>
           )}
-          <Button type="submit">{labels[mode]}</Button>
-          {githubEnabled && (mode === "sign-in" || mode === "sign-up") && (
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => void signInWithGitHub()}
+          {isSignIn && !demoAuthWithoutEmail && (
+            <Link
+              href="/forgot-password"
+              className={`${linkClass} -my-2 justify-self-end`}
             >
-              Continue with GitHub
-            </Button>
+              Forgot password?
+            </Link>
           )}
+          <Button type="submit" size="lg">
+            {busy === "email" ? pendingLabels[mode] : labels[mode]}
+          </Button>
         </fieldset>
-        {error && (
-          <p className="mt-4 text-body text-danger" role="alert">
-            {error}
-          </p>
-        )}
-        {message && (
-          <p className="mt-4 text-body" role="status">
-            {message}
-          </p>
-        )}
       </form>
-      {mode === "sign-in" ? (
-        <div className="flex flex-wrap gap-4 text-label">
-          {!demoAuthWithoutEmail && (
-            <>
-              <Link href="/forgot-password" className={linkClass}>
-                Forgot password?
-              </Link>
-              <Link href={verificationPath} className={linkClass}>
-                Resend verification email
-              </Link>
-            </>
-          )}
-          <Link
-            href={authPath("/sign-up", safeReturnTo(returnTo))}
-            className={linkClass}
+      {showGitHub && (
+        <>
+          <div className="flex items-center gap-3 text-caption text-muted before:flex-1 before:border-t before:border-border after:flex-1 after:border-t after:border-border">
+            or
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="lg"
+            className="bg-transparent enabled:hover:bg-surface-raised enabled:active:bg-surface-raised"
+            disabled={!hydrated || busy !== null}
+            onClick={() => void signInWithGitHub()}
           >
-            Create account
-          </Link>
-        </div>
-      ) : (
-        <Link href={signInPath} className={linkClass}>
-          Back to sign in
-        </Link>
+            {busy === "github" ? "Opening GitHub…" : "Continue with GitHub"}
+          </Button>
+        </>
       )}
-    </>
+      {busy && (
+        <p className="sr-only" role="status">
+          {busy === "email" ? pendingLabels[mode] : "Opening GitHub…"}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-center gap-x-1.5 text-label text-muted">
+        {isSignIn ? (
+          <>
+            New here?
+            <Link href={authPath("/sign-up", returnTo)} className={linkClass}>
+              Create account
+            </Link>
+          </>
+        ) : (
+          <Link href={signInPath} className={linkClass}>
+            Back to sign in
+          </Link>
+        )}
+      </div>
+    </div>
   );
 }

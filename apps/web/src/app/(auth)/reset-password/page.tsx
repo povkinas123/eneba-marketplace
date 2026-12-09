@@ -9,15 +9,17 @@ export default async function ResetPasswordPage({
 }: PageProps<"/reset-password">) {
   const { token, error } = await searchParams;
   if (isDemoAuthWithoutEmail()) notFound();
+  const resetToken =
+    typeof token === "string" && error === undefined ? token : undefined;
 
   return (
-    <AuthCard title="Reset password">
+    <AuthCard
+      title={resetToken ? "Choose a new password" : "Reset your password"}
+    >
       <AuthForm
         mode="reset-password"
         minimumPasswordLength={minimumPasswordLength}
-        token={
-          typeof token === "string" && error === undefined ? token : undefined
-        }
+        token={resetToken}
       />
     </AuthCard>
   );

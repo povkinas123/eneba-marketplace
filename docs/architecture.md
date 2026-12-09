@@ -25,7 +25,7 @@ Features can import their own code and shared infrastructure. Compose work spann
 
 `@repo/components` owns reusable presentational primitives and marketplace UI. Web routes and features supply display data, links, event handlers, and business behavior. Reusable UI imports use explicit package subpaths, such as `@repo/components/product-card`. Static components can render on the server. Interactive controls use Base UI through client entry points.
 
-The web root layout composes Header and Footer, and the home product blocks reuse ProductCard. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
+The web root layout applies the theme and keeps the cart provider available across route changes. The `(shop)` layout composes the storefront header and footer. The `(auth)` layout gives sign-in, registration, and account recovery a compact header and a shared form card. Home product blocks reuse ProductCard. Next.js transpiles `@repo/components`, imports its generated theme CSS, and registers the package source with Tailwind v4 `@source`. Storybook imports the same CSS and scans the same component source. [Shared library ADR](adr/0007-shared-component-library.md) · [Generated theme ADR](adr/0008-generated-theme-and-accessibility-checks.md) · [Eneba design reference](design/eneba-reference.md)
 
 ## PostgreSQL
 
