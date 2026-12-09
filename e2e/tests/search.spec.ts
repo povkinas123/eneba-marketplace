@@ -18,6 +18,53 @@ function homeSearchInput(page: Page) {
   });
 }
 
+test("the header keeps browse links visible and gives mobile search its own row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/store");
+  const header = page.getByRole("banner");
+  const store = header.getByRole("link", { name: "Store", exact: true });
+  const giftCards = header.getByRole("link", {
+    name: "Gift cards",
+    exact: true,
+  });
+  const cart = header.getByRole("link", { name: /Cart 0 items/ });
+  const input = searchInput(page);
+
+  await expect(store).toHaveAttribute("aria-current", "page");
+  const desktopStore = await store.boundingBox();
+  const desktopInput = await input.boundingBox();
+  const desktopCart = await cart.boundingBox();
+  if (!desktopStore || !desktopInput || !desktopCart) {
+    throw new Error("Expected store, search, and cart in the desktop header.");
+  }
+  expect(desktopStore.y).toBeCloseTo(desktopInput.y);
+  expect(desktopCart.y).toBeCloseTo(desktopInput.y);
+  expect(desktopStore.x + desktopStore.width).toBeLessThan(desktopInput.x);
+  expect(desktopInput.x + desktopInput.width).toBeLessThan(desktopCart.x);
+
+  await page.setViewportSize({ width: 320, height: 800 });
+  const mobileCart = await cart.boundingBox();
+  const mobileInput = await input.boundingBox();
+  const mobileStore = await store.boundingBox();
+  if (!mobileCart || !mobileInput || !mobileStore) {
+    throw new Error("Expected cart, search, and store in the mobile header.");
+  }
+  expect(mobileInput.y).toBeGreaterThan(mobileCart.y + mobileCart.height);
+  expect(mobileStore.y).toBeGreaterThan(mobileInput.y + mobileInput.height);
+  expect(mobileInput.width).toBeGreaterThan(240);
+  await expect(
+    header.getByRole("button", { name: "Search", exact: true }),
+  ).toBeVisible();
+
+  await giftCards.click();
+  await expect(page).toHaveURL(/\/store\?type=gift_card$/);
+  await expect(giftCards).toHaveAttribute("aria-current", "page");
+  await expect(store).not.toHaveAttribute("aria-current", "page");
+  await expect(input).toBeVisible();
+});
+
 test("a header typo suggests the correct product and opens it by keyboard", async ({
   page,
 }) => {

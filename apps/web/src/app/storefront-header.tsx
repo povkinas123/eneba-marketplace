@@ -1,21 +1,66 @@
 "use client";
 
-import { Header, type HeaderProps } from "@repo/components/header";
-import { usePathname } from "next/navigation";
+import {
+  Header,
+  HeaderLinks,
+  type HeaderProps,
+  type NavigationLink,
+} from "@repo/components/header";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 import { SearchInput } from "@/features/search/search-input";
+
+type StorefrontHeaderProps = Pick<HeaderProps, "brand" | "actions"> & {
+  giftCardsHref: string;
+};
+
+function StoreLinks({
+  links,
+  giftCardsHref,
+}: {
+  links: readonly NavigationLink[];
+  giftCardsHref: string;
+}) {
+  const types = useSearchParams().getAll("type");
+  const currentHref =
+    types.includes("gift_card") && !types.includes("game")
+      ? giftCardsHref
+      : "/store";
+
+  return (
+    <HeaderLinks
+      links={links.map((link) => ({
+        ...link,
+        current: link.href === currentHref,
+      }))}
+    />
+  );
+}
 
 export function StorefrontHeader({
   brand,
-  links,
   actions,
-}: Pick<HeaderProps, "brand" | "links" | "actions">) {
-  const isHomepage = usePathname() === "/";
+  giftCardsHref,
+}: StorefrontHeaderProps) {
+  const pathname = usePathname();
+  const links = [
+    { label: "Store", href: "/store" },
+    { label: "Gift cards", href: giftCardsHref },
+  ];
 
   return (
     <Header
       brand={brand}
-      links={links}
-      search={isHomepage ? undefined : <SearchInput />}
+      navigation={
+        pathname === "/store" ? (
+          <Suspense fallback={<HeaderLinks links={links} />}>
+            <StoreLinks links={links} giftCardsHref={giftCardsHref} />
+          </Suspense>
+        ) : (
+          <HeaderLinks links={links} />
+        )
+      }
+      search={pathname === "/" ? undefined : <SearchInput />}
       actions={actions}
     />
   );
