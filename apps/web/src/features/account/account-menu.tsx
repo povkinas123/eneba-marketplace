@@ -15,7 +15,8 @@ export function AccountMenu() {
 
   return (
     <nav aria-label="Account" className="self-start">
-      <ul className="flex flex-wrap gap-2 lg:grid">
+      <p className="mb-2 text-label font-bold lg:px-3">My account</p>
+      <ul className="flex flex-wrap gap-1 lg:grid">
         {links.map(({ href, label }) => {
           const exact = pathname === href;
           const active =
@@ -25,7 +26,7 @@ export function AccountMenu() {
               <Link
                 href={href}
                 aria-current={exact ? "page" : active ? "location" : undefined}
-                className="inline-flex min-h-11 items-center rounded-control border border-transparent px-3 text-label font-semibold hover:bg-surface-raised focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current]:border-border aria-[current]:bg-surface-raised lg:flex"
+                className="inline-flex min-h-11 items-center rounded-control border border-transparent px-2 text-label font-semibold text-muted hover:bg-surface-raised hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus aria-[current]:border-border aria-[current]:bg-surface-raised aria-[current]:text-foreground lg:flex lg:px-3"
               >
                 {label}
               </Link>

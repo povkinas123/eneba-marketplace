@@ -35,3 +35,8 @@ export const KeyboardDismissal: Story = {
 export const Open: Story = {
   args: { open: true },
 };
+
+export const Bottom: Story = {
+  ...KeyboardDismissal,
+  args: { side: "bottom" },
+};

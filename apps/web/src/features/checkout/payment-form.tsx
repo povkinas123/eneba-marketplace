@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@repo/components/button";
+import { Price } from "@repo/components/price";
 import {
   Elements,
   PaymentElement,
@@ -22,6 +23,7 @@ import { checkoutCompletePath } from "@/lib/checkout-paths";
 import { useHydrated } from "@/lib/use-hydrated";
 import { cancelCheckout, confirmFakeCheckout, startCheckout } from "./actions";
 import { checkoutAppearance } from "./appearance";
+import { formatCheckoutPrice } from "./format-price";
 import type { CheckoutReview, CheckoutStarted, FakeOutcome } from "./types";
 
 type StartedCheckout = CheckoutStarted & { returnUrl: string };
@@ -67,6 +69,7 @@ function PaymentForm({
   const workInProgress = useRef(false);
   const idempotencyKey = useRef<string | null>(null);
   const fake = review.provider === "fake";
+  const total = formatCheckoutPrice(review.total_cents);
 
   function refreshReview() {
     refresh(() => {
@@ -182,9 +185,24 @@ function PaymentForm({
         disabled={!hydrated || disabled || busy || refreshing}
         className="grid gap-3"
       >
-        <Button type="submit" className="justify-self-start">
-          {fake ? "Pay with test payment" : "Pay now"}
-        </Button>
+        <div
+          data-checkout-pay-bar
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-t border-control bg-surface px-gutter pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] lg:static lg:block lg:border-none lg:p-0"
+        >
+          <div className="grid lg:hidden" aria-hidden="true">
+            <span className="text-caption text-muted">Total</span>
+            <Price amount={total} size="compact" />
+          </div>
+          <Button type="submit" size="lg" className="w-full px-3 py-2">
+            Pay {total}
+            {fake && " (test)"}
+          </Button>
+        </div>
+        {!fake && (
+          <p className="text-center text-caption text-muted">
+            Payments are processed by Stripe.
+          </p>
+        )}
         {fake && (
           <Button
             type="button"

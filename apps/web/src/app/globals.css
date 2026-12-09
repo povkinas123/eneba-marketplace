@@ -8,4 +8,10 @@
   body {
     min-height: 100dvh;
   }
+
+  @media (width < 64rem) {
+    html:has([data-checkout-pay-bar]) {
+      scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    }
+  }
 }

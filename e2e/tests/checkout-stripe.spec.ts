@@ -50,7 +50,7 @@ async function enterCard(page: Page, card: string) {
   if (await postalCode.isVisible()) {
     await postalCode.fill("90210");
   }
-  await page.getByRole("button", { name: "Pay now", exact: true }).click();
+  await page.getByRole("button", { name: /^Pay €[\d,.]+$/ }).click();
 }
 
 async function complete3DS(page: Page) {

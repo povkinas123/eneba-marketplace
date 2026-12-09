@@ -7,8 +7,7 @@ export const metadata: Metadata = {
 
 export default function CartPage() {
   return (
-    <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-5 px-gutter py-6 sm:px-6 sm:py-10">
-      <h1 className="text-display font-bold">Your cart</h1>
+    <main className="mx-auto w-full max-w-6xl flex-1 px-gutter py-6 sm:py-10">
       <CartScreen />
     </main>
   );

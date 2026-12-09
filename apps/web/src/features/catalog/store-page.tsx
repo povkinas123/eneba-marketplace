@@ -14,8 +14,8 @@ export async function StorePage({
   const page = await listProducts(state);
 
   return (
-    <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-6 px-gutter py-6 sm:px-6 sm:py-10">
-      <h1 className="text-display font-bold">Store</h1>
+    <main className="mx-auto grid w-full max-w-7xl flex-1 content-start gap-4 px-gutter pt-6 pb-10 sm:px-6 sm:pt-8 sm:pb-15">
+      <h1 className="text-display font-bold tracking-tight">Store</h1>
       {page ? (
         <StoreControls facets={page.facets}>
           <StoreResults page={page} state={state} />

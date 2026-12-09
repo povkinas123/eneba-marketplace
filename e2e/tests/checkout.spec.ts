@@ -68,13 +68,46 @@ test("retries a declined payment, delivers a purchased key, and expires an aband
   ).toBeVisible();
   await checkAccessibility(page, "Checkout");
 
+  const summary = page.getByRole("region", { name: "Order summary" });
+  const payment = page.getByRole("region", { name: "Payment" });
+  const total = await summary.getByText(/^€/).last().innerText();
+  const pay = page.getByRole("button", {
+    name: `Pay ${total} (test)`,
+    exact: true,
+  });
+  const desktopSummary = await summary.boundingBox();
+  const desktopPayment = await payment.boundingBox();
+  if (!desktopSummary || !desktopPayment) {
+    throw new Error("Missing checkout panels");
+  }
+  expect(desktopSummary.x).toBeGreaterThan(
+    desktopPayment.x + desktopPayment.width,
+  );
+
+  const mobileViewport = { width: 390, height: 844 };
+  await page.setViewportSize(mobileViewport);
+  const mobileSummary = await summary.boundingBox();
+  const mobilePayment = await payment.boundingBox();
+  const mobilePay = await pay.boundingBox();
+  if (!mobileSummary || !mobilePayment || !mobilePay) {
+    throw new Error("Missing mobile checkout controls");
+  }
+  expect(mobilePayment.y).toBeGreaterThan(
+    mobileSummary.y + mobileSummary.height,
+  );
+  expect(mobilePay.y).toBeGreaterThan(mobileViewport.height - 96);
+  expect(mobilePay.y + mobilePay.height).toBeLessThanOrEqual(
+    mobileViewport.height,
+  );
+  await checkAccessibility(page, "Mobile checkout");
+
   await page.getByRole("button", { name: "Simulate a decline" }).click();
   await expect(page.getByText(/declined/i).first()).toBeVisible();
   const originalAttempt = pendingAttempt(email);
   expect(originalAttempt).toMatch(/^[a-f0-9-]{36}$/);
 
   await page.reload();
-  await page.getByRole("button", { name: "Pay with test payment" }).click();
+  await pay.click();
   await expect(
     page.getByRole("heading", { name: "Payment complete" }),
   ).toBeVisible();

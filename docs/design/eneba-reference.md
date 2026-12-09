@@ -48,6 +48,12 @@ The project uses its own theme, banner artwork, and catalog data. The block desi
 | `new_releases` | Upcoming games discovery section | Product cards for already released titles, ordered by editorial release date. |
 | `category_tiles` | Categories grid | Tiles for the enabled storefront collections. |
 
+## Store page
+
+The store pairs a four-column grid on wide screens with a filter sidebar. Platform and region are open by default. Price, genre, and type use disclosures. On mobile, the grid uses two columns and the filters open in a bottom drawer. Each card shows the platform, activation region, and starting price or sold-out status. Gift cards carry a badge on the artwork.
+
+The All products, Games, and Gift cards shortcuts share the URL-backed type filter with the sidebar and drawer. Changing the type keeps the other filters and sort order and returns to the first results page.
+
 ## Product page
 
 The product page adapts the reference's gallery and details columns, elevated featured offer, and full-width seller comparison to the project theme. On mobile the gallery, compatibility details, and seller rows stack. The best available offer is featured and identified in the comparison. Each row shows seller rating, units sold, price, and available stock.
@@ -63,3 +69,11 @@ The package keeps the purple and yellow palette, strong price and action hierarc
 | Deep canvas, card surfaces, raised offer, and high-contrast type | `background`, `surface`, `surface-raised`, `foreground`, `muted`, `border`, and `control` provide semantic pairs in both modes. |
 | Yellow action, mint promotional detail, and price signals | `primary`, `primary-hover`, `primary-active`, and `primary-foreground` style purchase actions. `accent`, `accent-foreground`, `success`, `discount`, and `danger` give status treatments their own roles. A dedicated `focus` token makes keyboard position visible. |
 | Type scale, spacing, corners, and depth | Caption, body, label, title, and display roles carry the type hierarchy. Standard spacing increments and a named gutter replace individual site measurements. Control, card, and pill radii and card and overlay shadows define reusable values. |
+
+## Checkout
+
+On desktop, payment sits beside a sticky order summary. On mobile, the summary
+appears first and a bottom bar keeps the total and payment button visible. The
+button includes the current EUR total in both layouts. The order summary lists
+each item, seller, quantity, and line total, and explains when digital keys
+become available.

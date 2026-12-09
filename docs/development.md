@@ -117,7 +117,7 @@ The local startup and fixture commands share the ignored `.env.orders.local` enc
 
 ### Checkout and Stripe
 
-The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and choose Pay with test payment. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
+The local Compose stack uses the fake payment provider by default. Run `make up` and `make seed`, then use a verified local account to add an item, open Checkout, and select the payment button marked **(test)**. The button shows the current order total. The completion page links to the order and its keys. Mailpit captures the order-delivered message. The seed uses the same local `ORDER_KEYS_SECRET` as Go and upgrades available inventory from previous catalog seeds. It preserves keys that are reserved or sold.
 
 For real Stripe sandbox testing, export `STRIPE_SECRET_KEY` and `STRIPE_PUBLISHABLE_KEY` from your ignored local configuration. Use a separate Compose project and database from the fake flow. The helper starts the optional Stripe CLI listener and obtains the signing secret for Go.
 
@@ -215,7 +215,7 @@ The homepage test reads the database layout, commits a reorder and disable, and 
 
 ### Cart verification
 
-Open Orbit Workshop from the seeded catalog, add Demo Seller A, and open the cart from the header. The unit price is €5.99. Set the quantity to two to see a €11.98 subtotal, reload to check persistence, then remove the line. Guest selections use the browser's `eneba:cart` record. Quotes go through the Next.js Server Action to Go. The Go integration suite exercises authenticated storage using injected test principals. [Cart architecture](architecture.md#cart)
+Open Orbit Workshop from the seeded catalog, add Demo Seller A, and open the cart from the header. The unit price is €5.99. Use the quantity stepper to reach two and check for a €11.98 subtotal. Reload to verify persistence, then remove the line. Check that the summary shows only fillable offers and links to the affected item when a stock limit blocks checkout. Guest selections use the browser's `eneba:cart` record. Quotes go through the Next.js Server Action to Go. The Go integration suite exercises authenticated storage using injected test principals. [Cart architecture](architecture.md#cart)
 
 ### Product revalidation and artwork
 
