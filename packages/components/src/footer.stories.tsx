@@ -31,3 +31,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Navigation: Story = {};
+
+export const CatalogPreview: Story = {
+  args: { groups: meta.args.groups.slice(0, 1) },
+};
